@@ -11,6 +11,8 @@ import org.eclipse.jdt.internal.compiler.ast.CompilationUnitDeclaration;
 import org.eclipse.jdt.internal.compiler.ast.ImportReference;
 import org.eclipse.jdt.internal.compiler.classfmt.ClassFileConstants;
 import org.eclipse.jdt.internal.compiler.env.ICompilationUnit;
+import org.eclipse.jdt.internal.compiler.lookup.Binding;
+import org.eclipse.jdt.internal.compiler.lookup.PackageBinding;
 
 import spoon.reflect.cu.CompilationUnit;
 import spoon.reflect.declaration.CtImport;
@@ -65,8 +67,8 @@ class JDTImportBuilder {
 					int lastDot = importName.lastIndexOf('.');
 					String packageName = importName.substring(0, lastDot);
 
-					// load package by looking up in the class loader or in the model being built
-					CtPackage ctPackage = loadPackage(packageName);
+					// load package by looking up in the scope of the compilation unit, in the class loader or in the model being built
+					CtPackage ctPackage = loadPackage(importRef, packageName);
 
 					if (ctPackage != null) {
 						this.imports.add(createImportWithPosition(ctPackage.getReference(), importRef));
@@ -156,7 +158,35 @@ class JDTImportBuilder {
 		return imprt;
 	}
 
-	private CtPackage loadPackage(String packageName) {
+	private CtPackage loadPackage(ImportReference importRef, String packageName) {
+		// the scope of the compilation unit knows the whole compilation classpath (the source
+		// classpath and the JDK), ask it first like ReferenceBuilder does, because packages
+		// which are only visible there are unknown to the lookups below.
+		// This is only reliable when the whole classpath is known: in noclasspath mode the
+		// scope happily creates bindings for packages which do not exist anywhere
+		if (!factory.getEnvironment().getNoClasspath() && declarationUnit.scope != null) {
+			char[][] compoundName = importRef.getImportName();
+			// the tokens of the import do not contain the trailing "*"
+			if (compoundName != null && compoundName.length > 0) {
+				Binding binding = declarationUnit.scope.findImport(compoundName, false, true);
+				if (binding != null && binding.isValidBinding() && binding instanceof PackageBinding) {
+					return createPackage(packageName);
+				}
+			}
+		}
+
+		// the package may exist in the input class loader without being loaded there yet:
+		// getDefinedPackage answers only packages whose classes were already loaded and
+		// getResource also answers packages which the class loader can see but did not load
+		ClassLoader classLoader = factory.getEnvironment().getInputClassLoader();
+		if (classLoader == null) {
+			classLoader = JDTImportBuilder.class.getClassLoader();
+		}
+		if (classLoader.getDefinedPackage(packageName) != null
+				|| classLoader.getResource(packageName.replace('.', '/')) != null) {
+			return createPackage(packageName);
+		}
+
 		// get all packages known for the current class loader and the ones which are accessible from it
 		Package[] allPackagesInAllClassLoaders = Package.getPackages();
 
@@ -164,13 +194,17 @@ class JDTImportBuilder {
 				.filter(pkg -> pkg.getName().equals(packageName))
 				.findAny();
 		if (requiredPackage.isPresent()) {
-			CtPackage ctPackage = factory.createPackage();
-			ctPackage.setSimpleName(requiredPackage.get().getName());
-			return ctPackage;
+			return createPackage(requiredPackage.get().getName());
 		}
 
 		// get package by traversing the model
 		return factory.Package().get(packageName);
+	}
+
+	private CtPackage createPackage(String packageName) {
+		CtPackage ctPackage = factory.createPackage();
+		ctPackage.setSimpleName(packageName);
+		return ctPackage;
 	}
 
 	private CtType getOrLoadClass(String className) {
