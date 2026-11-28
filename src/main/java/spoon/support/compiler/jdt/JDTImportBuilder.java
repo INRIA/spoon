@@ -29,7 +29,6 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -190,15 +189,12 @@ class JDTImportBuilder {
 		// get all packages known for the current class loader and the ones which are accessible from it
 		Package[] allPackagesInAllClassLoaders = Package.getPackages();
 
-		Optional<Package> requiredPackage = Arrays.stream(allPackagesInAllClassLoaders)
+		// get package by traversing the model if it is not known to any class loader
+		return Arrays.stream(allPackagesInAllClassLoaders)
 				.filter(pkg -> pkg.getName().equals(packageName))
-				.findAny();
-		if (requiredPackage.isPresent()) {
-			return createPackage(requiredPackage.get().getName());
-		}
-
-		// get package by traversing the model
-		return factory.Package().get(packageName);
+				.findAny()
+				.map(pkg -> createPackage(pkg.getName()))
+				.orElseGet(() -> factory.Package().get(packageName));
 	}
 
 	private CtPackage createPackage(String packageName) {
