@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -59,10 +60,12 @@ import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import spoon.ContractVerifier;
 import spoon.Launcher;
 import spoon.SpoonException;
 import spoon.metamodel.Metamodel;
 import spoon.metamodel.MetamodelConcept;
+import spoon.reflect.code.CtBinaryOperator;
 import spoon.reflect.code.CtConditional;
 import spoon.reflect.code.CtExpression;
 import spoon.reflect.code.CtLambda;
@@ -969,7 +972,7 @@ public class JavaReflectionTreeBuilderTest {
 
 	@Test
 	void test() throws ClassNotFoundException {
-		// contract: Infinity, -Infinity, NaN are not literals
+		// contract: Infinity, -Infinity, NaN are not literals and have a valid type and parent hierarchy
 		ClassLoader loader = JavacFacade.compileFiles(
 			Map.of(
 				"SpecialValues.java",
@@ -988,11 +991,21 @@ public class JavaReflectionTreeBuilderTest {
 		Factory factory = createFactory();
 		// Load the class
 		CtType<?> specialValues = factory.Type().get(loader.loadClass("SpecialValues"));
+		assertEquals(6, specialValues.getFields().size());
 		for (CtField<?> field : specialValues.getFields()) {
-			assertNotNull(field.getDefaultExpression());
-			assertFalse(field.getDefaultExpression() instanceof CtLiteral<?>, "special value cannot be represented by literal");
+			CtExpression<?> defaultExpression = field.getDefaultExpression();
+			assertNotNull(defaultExpression);
+			assertFalse(defaultExpression instanceof CtLiteral<?>, "special value cannot be represented by literal");
+			assertThat(defaultExpression, instanceOf(CtBinaryOperator.class));
+			CtBinaryOperator<?> op = (CtBinaryOperator<?>) defaultExpression;
+			assertNotNull(op.getType());
+			assertEquals(field.getType(), op.getType());
+			assertSame(op, op.getType().getParent());
+			CtExpression<?> left = op.getLeftHandOperand();
+			assertNotSame(left.getType(), op.getType());
+			assertSame(left, left.getType().getParent());
 		}
-
+		new ContractVerifier().checkParentConsistency(specialValues);
 	}
 
 }

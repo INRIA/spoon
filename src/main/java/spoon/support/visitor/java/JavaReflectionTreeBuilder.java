@@ -26,6 +26,7 @@ import java.util.Set;
 import spoon.reflect.code.BinaryOperatorKind;
 import spoon.reflect.code.CtBinaryOperator;
 import spoon.reflect.code.CtExpression;
+import spoon.reflect.code.CtLiteral;
 import spoon.reflect.declaration.CtAnnotation;
 import spoon.reflect.declaration.CtAnnotationMethod;
 import spoon.reflect.declaration.CtAnnotationType;
@@ -394,8 +395,17 @@ public class JavaReflectionTreeBuilder extends JavaReflectionVisitorImpl {
 		return factory.createLiteral(value);
 	}
 
+	/**
+	 * Builds a typed division expression to represent a non-finite floating-point value.
+	 * Assumes both operands already have the same target type, and clones the first
+	 * operand's type reference so the operator owns an independent type node.
+	 */
 	private CtBinaryOperator<Object> buildDivision(Object first, Object second) {
-		return factory.createBinaryOperator(factory.createLiteral(first), factory.createLiteral(second), BinaryOperatorKind.DIV);
+		CtLiteral<Object> left = factory.createLiteral(first);
+		CtLiteral<Object> right = factory.createLiteral(second);
+		CtBinaryOperator<Object> op = factory.createBinaryOperator(left, right, BinaryOperatorKind.DIV);
+		op.setType(left.getType().clone());
+		return op;
 	}
 
 	@Override
