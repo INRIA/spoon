@@ -397,7 +397,8 @@ public class JavaReflectionTreeBuilder extends JavaReflectionVisitorImpl {
 
 	/**
 	 * Builds a typed division expression to represent a non-finite floating-point value.
-	 * Clones the operand's type reference so the operator owns an independent type node.
+	 * Assumes both operands already have the same target type, and clones the first
+	 * operand's type reference so the operator owns an independent type node.
 	 */
 	private CtBinaryOperator<Object> buildDivision(Object first, Object second) {
 		CtLiteral<Object> left = factory.createLiteral(first);
