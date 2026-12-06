@@ -11,12 +11,14 @@ import spoon.SpoonException;
 import spoon.SpoonModelBuilder.InputType;
 import spoon.reflect.annotations.MetamodelPropertyField;
 import spoon.reflect.code.CtCodeElement;
+import spoon.reflect.code.CtNewClass;
 import spoon.reflect.code.CtStatement;
 import spoon.reflect.code.CtStatementList;
 import spoon.reflect.declaration.CtAnonymousExecutable;
 import spoon.reflect.declaration.CtClass;
 import spoon.reflect.declaration.CtConstructor;
 import spoon.reflect.declaration.CtExecutable;
+import spoon.reflect.declaration.CtNamedElement;
 import spoon.reflect.declaration.CtType;
 import spoon.reflect.declaration.CtTypeMember;
 import spoon.reflect.path.CtRole;
@@ -38,6 +40,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import static spoon.reflect.path.CtRole.ANNONYMOUS_EXECUTABLE;
@@ -173,6 +176,15 @@ public class CtClassImpl<T> extends CtTypeImpl<T> implements CtClass<T> {
 	@Override
 	public boolean isClass() {
 		return true;
+	}
+
+	@Override
+	public <N extends CtNamedElement> N setSimpleName(String simpleName) {
+		if (parent instanceof CtNewClass<?> newClass && newClass.getAnonymousClass() == this
+				&& !Objects.equals(getSimpleName(), simpleName)) {
+			throw new UnsupportedOperationException("Cannot rename an anonymous class");
+		}
+		return super.setSimpleName(simpleName);
 	}
 
 	@Override

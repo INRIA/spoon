@@ -16,6 +16,7 @@
  */
 package spoon.test.ctClass;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static spoon.testing.assertions.SpoonAssertions.assertThat;
 
 import java.io.File;
@@ -313,6 +314,27 @@ public class CtClassTest {
 		assertThat(aClass, notNullValue());
 
 		canBeBuilt("./target/issue1306", 8, true);
+	}
+
+	@ModelTest(code = """
+			class SomeClass {
+				SomeClass createAnonymous() {
+					return new SomeClass() {};
+				}
+			}
+			""")
+	void testCannotRenameAnonymousClass(CtModel model) {
+		// contract: an anonymous class cannot be renamed to a named class.
+		CtNewClass<?> newClass = model.getElements(new TypeFilter<>(CtNewClass.class)).get(0);
+		CtClass<?> anonymousClass = newClass.getAnonymousClass();
+		String originalName = anonymousClass.getSimpleName();
+
+		CtClass<?> renamedClass = anonymousClass.setSimpleName(originalName);
+		assertThat(renamedClass).isSameAs(anonymousClass);
+		assertThatThrownBy(() -> anonymousClass.setSimpleName("Anonymous"))
+				.isInstanceOf(UnsupportedOperationException.class);
+		assertThat(anonymousClass).getSimpleName().isEqualTo(originalName);
+		org.assertj.core.api.Assertions.assertThat(newClass.toString()).isEqualTo("new SomeClass() {}");
 	}
 
 	@Test

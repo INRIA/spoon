@@ -11,6 +11,7 @@ import spoon.reflect.reference.CtReference;
 import spoon.support.DerivedProperty;
 import spoon.reflect.annotations.PropertyGetter;
 import spoon.reflect.annotations.PropertySetter;
+import spoon.reflect.code.CtNewClass;
 
 import static spoon.reflect.path.CtRole.NAME;
 
@@ -29,6 +30,7 @@ public interface CtNamedElement extends CtElement {
 
 	/**
 	 * Sets the simple (unqualified) name of this element.
+	 * @throws UnsupportedOperationException if changing the name of an anonymous class body in a {@link CtNewClass}
 	 */
 	@PropertySetter(role = NAME)
 	<T extends CtNamedElement> T setSimpleName(String simpleName);
