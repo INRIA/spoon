@@ -40,7 +40,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 
 import static spoon.reflect.path.CtRole.ANNONYMOUS_EXECUTABLE;
@@ -178,19 +177,11 @@ public class CtClassImpl<T> extends CtTypeImpl<T> implements CtClass<T> {
 		return true;
 	}
 
-	/**
-	 * Sets the simple name of this class.
-	 *
-	 * @param simpleName the new simple name
-	 * @param <N> the type of this element
-	 * @return this element
-	 * @throws UnsupportedOperationException if changing the name of an anonymous class body
-	 */
+	/** {@inheritDoc} */
 	@Override
 	public <N extends CtNamedElement> N setSimpleName(String simpleName) {
-		if (parent instanceof CtNewClass<?> newClass && newClass.getAnonymousClass() == this
-				&& !Objects.equals(getSimpleName(), simpleName)) {
-			throw new UnsupportedOperationException("Cannot rename an anonymous class");
+		if (parent instanceof CtNewClass<?> newClass && newClass.getAnonymousClass() == this) {
+			throw new SpoonException("Cannot rename an anonymous class");
 		}
 		return super.setSimpleName(simpleName);
 	}

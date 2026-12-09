@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import spoon.Launcher;
+import spoon.SpoonException;
 import spoon.reflect.CtModel;
 import spoon.reflect.code.CtAssignment;
 import spoon.reflect.code.CtBlock;
@@ -324,15 +325,16 @@ public class CtClassTest {
 			}
 			""")
 	void testCannotRenameAnonymousClass(CtModel model) {
-		// contract: an anonymous class cannot be renamed to a named class.
+		// contract: an anonymous class body cannot be renamed, not even to its current name.
 		CtNewClass<?> newClass = model.getElements(new TypeFilter<>(CtNewClass.class)).get(0);
 		CtClass<?> anonymousClass = newClass.getAnonymousClass();
 		String originalName = anonymousClass.getSimpleName();
 
-		CtClass<?> renamedClass = anonymousClass.setSimpleName(originalName);
-		assertThat(renamedClass).isSameAs(anonymousClass);
+		assertThatThrownBy(() -> anonymousClass.setSimpleName(originalName))
+				.isInstanceOf(SpoonException.class)
+				.hasMessage("Cannot rename an anonymous class");
 		assertThatThrownBy(() -> anonymousClass.setSimpleName("Anonymous"))
-				.isInstanceOf(UnsupportedOperationException.class);
+				.isInstanceOf(SpoonException.class);
 		assertThat(anonymousClass).getSimpleName().isEqualTo(originalName);
 		org.assertj.core.api.Assertions.assertThat(newClass.toString()).isEqualTo("new SomeClass() {}");
 	}
