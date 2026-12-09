@@ -178,6 +178,14 @@ public class CtClassImpl<T> extends CtTypeImpl<T> implements CtClass<T> {
 		return true;
 	}
 
+	/**
+	 * Sets the simple name of this class.
+	 *
+	 * @param simpleName the new simple name
+	 * @param <N> the type of this element
+	 * @return this element
+	 * @throws UnsupportedOperationException if changing the name of an anonymous class body
+	 */
 	@Override
 	public <N extends CtNamedElement> N setSimpleName(String simpleName) {
 		if (parent instanceof CtNewClass<?> newClass && newClass.getAnonymousClass() == this

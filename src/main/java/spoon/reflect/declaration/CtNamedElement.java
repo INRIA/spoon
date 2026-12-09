@@ -30,6 +30,10 @@ public interface CtNamedElement extends CtElement {
 
 	/**
 	 * Sets the simple (unqualified) name of this element.
+	 *
+	 * @param simpleName the new simple name
+	 * @param <T> the type of this element
+	 * @return this element
 	 * @throws UnsupportedOperationException if changing the name of an anonymous class body in a {@link CtNewClass}
 	 */
 	@PropertySetter(role = NAME)

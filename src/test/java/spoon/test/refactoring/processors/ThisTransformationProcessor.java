@@ -24,6 +24,9 @@ import spoon.reflect.declaration.CtClass;
 public class ThisTransformationProcessor extends AbstractProcessor<CtClass<?>> {
 	@Override
 	public void process(CtClass<?> element) {
+		if (element.isAnonymous()) {
+			return;
+		}
 		Refactoring.changeTypeName(element, element.getSimpleName() + "X");
 		element.setPosition(SourcePosition.NOPOSITION);
 	}
