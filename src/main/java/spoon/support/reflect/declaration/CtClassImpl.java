@@ -177,7 +177,6 @@ public class CtClassImpl<T> extends CtTypeImpl<T> implements CtClass<T> {
 		return true;
 	}
 
-	/** {@inheritDoc} */
 	@Override
 	public <N extends CtNamedElement> N setSimpleName(String simpleName) {
 		if (parent instanceof CtNewClass<?> newClass && newClass.getAnonymousClass() == this) {
