@@ -16,6 +16,7 @@
  */
 package spoon.test.ctClass;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static spoon.testing.assertions.SpoonAssertions.assertThat;
 
 import java.io.File;
@@ -32,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
 import spoon.Launcher;
+import spoon.SpoonException;
 import spoon.reflect.CtModel;
 import spoon.reflect.code.CtAssignment;
 import spoon.reflect.code.CtBlock;
@@ -313,6 +315,28 @@ public class CtClassTest {
 		assertThat(aClass, notNullValue());
 
 		canBeBuilt("./target/issue1306", 8, true);
+	}
+
+	@ModelTest(code = """
+			class SomeClass {
+				SomeClass createAnonymous() {
+					return new SomeClass() {};
+				}
+			}
+			""")
+	void testCannotRenameAnonymousClass(CtModel model) {
+		// contract: an anonymous class body cannot be renamed, not even to its current name.
+		CtNewClass<?> newClass = model.getElements(new TypeFilter<>(CtNewClass.class)).get(0);
+		CtClass<?> anonymousClass = newClass.getAnonymousClass();
+		String originalName = anonymousClass.getSimpleName();
+
+		assertThatThrownBy(() -> anonymousClass.setSimpleName(originalName))
+				.isInstanceOf(SpoonException.class)
+				.hasMessage("Cannot rename an anonymous class");
+		assertThatThrownBy(() -> anonymousClass.setSimpleName("Anonymous"))
+				.isInstanceOf(SpoonException.class);
+		assertThat(anonymousClass).getSimpleName().isEqualTo(originalName);
+		org.assertj.core.api.Assertions.assertThat(newClass.toString()).isEqualTo("new SomeClass() {}");
 	}
 
 	@Test
