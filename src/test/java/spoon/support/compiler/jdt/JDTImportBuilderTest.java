@@ -27,16 +27,22 @@ import spoon.compiler.Environment;
 import spoon.experimental.CtUnresolvedImport;
 import spoon.reflect.cu.CompilationUnit;
 import spoon.reflect.declaration.CtImport;
+import spoon.reflect.declaration.CtImportKind;
 import spoon.reflect.factory.CompilationUnitFactory;
 import spoon.reflect.factory.CoreFactory;
 import spoon.reflect.factory.Factory;
+import spoon.reflect.factory.FactoryImpl;
 import spoon.reflect.factory.InterfaceFactory;
+import spoon.reflect.factory.PackageFactory;
 import spoon.reflect.factory.TypeFactory;
+import spoon.reflect.reference.CtPackageReference;
 import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.visitor.CtAbstractImportVisitor;
 import spoon.reflect.visitor.CtImportVisitor;
+import spoon.support.DefaultCoreFactory;
 import spoon.support.StandardEnvironment;
 import spoon.support.reflect.cu.CompilationUnitImpl;
+import spoon.support.reflect.declaration.CtPackageImpl;
 
 public class JDTImportBuilderTest {
 
@@ -87,6 +93,41 @@ public class JDTImportBuilderTest {
 
 		// verify import resolved in classpath
 		assertResolvedImport(spoonUnit.getImports().get(0), "spoon.test.reference.ReferencedClass");
+	}
+
+	@Test
+	public void wildcardImportResolvedInClassloader() throws Exception {
+		// contract: a wildcard import of a package that is only visible through the input
+		// class loader (not through the packages already loaded in the JVM) is resolved
+		// as an ALL_TYPES import, even when noclasspath mode is disabled
+		setupEnvironmentWithCustomClassLoader("./src/test/resources/folderWithJar/jarFile.jar");
+		environment.setNoClasspath(false);
+		when(factory.createPackage()).thenAnswer(invocation -> new CtPackageImpl());
+		CompilationUnitDeclaration declarationUnit = setupImportStatement("spoon.test.reference.*");
+
+		// collect imports
+		new JDTImportBuilder(declarationUnit, factory).build();
+
+		// verify the wildcard import is resolved as a package import
+		assertEquals(1, spoonUnit.getImports().size());
+		CtImport ctImport = spoonUnit.getImports().get(0);
+		assertEquals(CtImportKind.ALL_TYPES, ctImport.getImportKind());
+		assertEquals("spoon.test.reference", ((CtPackageReference) ctImport.getReference()).getQualifiedName());
+	}
+
+	@Test
+	public void wildcardImportStaysUnresolvedWhenPackageIsUnknown() {
+		// contract: a wildcard import of a package that exists neither in the class loaders
+		// nor in the model stays unresolved instead of being silently resolved
+		environment.setNoClasspath(true);
+		when(factory.Package()).thenReturn(new PackageFactory(new FactoryImpl(new DefaultCoreFactory(), new StandardEnvironment())));
+		CompilationUnitDeclaration declarationUnit = setupImportStatement("some.unknown.package.*");
+
+		// collect imports
+		new JDTImportBuilder(declarationUnit, factory).build();
+
+		// verify import not resolved
+		assertUnresolvedImport(spoonUnit.getImports().get(0), "some.unknown.package.*");
 	}
 
 	private CompilationUnitDeclaration setupImportStatement(String importName) {
