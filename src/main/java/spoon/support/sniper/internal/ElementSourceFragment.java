@@ -419,6 +419,11 @@ public class ElementSourceFragment implements SourceFragment {
 					}
 					return this;
 				}
+				// A leading comment can extend the fragment beyond the element's own source range.
+				if (element != null && getElement() == element
+						&& getSourcePosition().getSourceStart() == start && getSourcePosition().getSourceEnd() + 1 == end) {
+					return this;
+				}
 				//it is the child
 				if (firstChild == null) {
 					if (element != null && getElement() != element) {
