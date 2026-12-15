@@ -31,7 +31,7 @@ jobs:
     name: Tests with Java ${{ matrix.java }} on ${{ matrix.os }}
     strategy:
       matrix:
-        java: [25]
+        java: [25, 27]
         os: [ubuntu-latest]
     steps:
       - name: Checkout

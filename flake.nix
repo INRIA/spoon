@@ -19,7 +19,7 @@
                 let
                   base = rec {
                     jdk =
-                      if javaVersion <= 25 then prev."jdk${toString javaVersion}"
+                      if javaVersion <= 27 then prev."jdk${toString javaVersion}"
                       else abort "Not set up yet :)";
                     maven = prev.maven.override { jdk_headless = jdk; };
                   };
@@ -186,6 +186,7 @@
               rec {
                 default = jdk25;
                 jdk25 = mkShell system { javaVersion = 25; };
+                jdk27 = mkShell system { javaVersion = 27; };
                 extraChecks = mkShell system { extraChecks = true; javaVersion = 25; };
                 jReleaser = mkShell system { release = true; javaVersion = 25; };
               });
