@@ -184,12 +184,10 @@
           common = forAllSystems
             (system:
               rec {
-                default = jdk17;
-                jdk17 = mkShell system { javaVersion = 17; };
-                jdk21 = mkShell system { javaVersion = 21; };
+                default = jdk25;
                 jdk25 = mkShell system { javaVersion = 25; };
                 extraChecks = mkShell system { extraChecks = true; javaVersion = 25; };
-                jReleaser = mkShell system { release = true; javaVersion = 21; };
+                jReleaser = mkShell system { release = true; javaVersion = 25; };
               });
         in
         common // { "${blessedSystem}" = common."${blessedSystem}" // blessed; };

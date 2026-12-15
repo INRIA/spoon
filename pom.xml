@@ -20,6 +20,9 @@
         **/support/gui/*
     </sonar.coverage.exclusions>
     <checkstyle.config.location>checkstyle.xml</checkstyle.config.location>
+    <!-- Eclipse JDT (org.eclipse.jdt.core 3.48+) is compiled for Java 25. Set explicitly because the released parent still targets 17. -->
+    <maven.compiler.release>25</maven.compiler.release>
+    <maven.compiler.testRelease>25</maven.compiler.testRelease>
   </properties>
 
   <scm>
@@ -33,7 +36,7 @@
     <dependency>
       <groupId>org.eclipse.jdt</groupId>
       <artifactId>org.eclipse.jdt.core</artifactId>
-      <version>3.47.0</version>
+      <version>3.48.0</version>
       <exclusions>
         <exclusion>
           <groupId>org.eclipse.platform</groupId>

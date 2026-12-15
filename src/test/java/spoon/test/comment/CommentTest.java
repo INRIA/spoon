@@ -18,8 +18,6 @@ package spoon.test.comment;
 
 import org.apache.commons.lang3.StringEscapeUtils;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledForJreRange;
-import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.extension.ExtendWith;
 import spoon.Launcher;
 import spoon.LauncherTest;
@@ -877,7 +875,6 @@ public class CommentTest {
 	}
 
 	@Test
-	@EnabledForJreRange(min = JRE.JAVA_16)
 	@ExtendWith(LineSeparatorExtension.class)
 	public void testDocumentationContract() throws Exception {
 		// contract: all metamodel classes must be commented with an example.
