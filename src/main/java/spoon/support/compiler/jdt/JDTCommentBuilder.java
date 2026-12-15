@@ -561,18 +561,28 @@ public class JDTCommentBuilder {
 			}
 
 			private boolean isLeadingTypeJavadoc(CtElement element) {
-				if (start != 0 || !(element instanceof CtType<?>) || comment.getCommentType() != CtComment.CommentType.JAVADOC
-						|| declarationUnit.types == null || declarationUnit.types.length == 0) {
+				if (start != 0 || !(element instanceof CtType<?>)
+						|| comment.getCommentType() != CtComment.CommentType.JAVADOC) {
 					return false;
 				}
+				if (declarationUnit.types == null || declarationUnit.types.length == 0) {
+					return false;
+				}
+
 				// At offset zero JDT can link the Javadoc to the first type but exclude it from the declaration range.
 				var firstType = declarationUnit.types[0];
 				SourcePosition position = element.getPosition();
-				return firstType.javadoc != null && firstType.javadoc.sourceStart == start && firstType.javadoc.sourceEnd == end
-						&& position.isValidPosition() && position.getCompilationUnit() == spoonUnit
-						&& position.getSourceStart() == firstType.declarationSourceStart
-						// An intervening file comment would overlap the type's extended source fragment.
-						&& PositionBuilder.findNextNonWhitespace(false, contents, firstType.declarationSourceStart - 1, end + 1) == -1;
+				var javadoc = firstType.javadoc;
+				if (javadoc == null || javadoc.sourceStart != start || javadoc.sourceEnd != end) {
+					return false;
+				}
+				if (!position.isValidPosition() || position.getCompilationUnit() != spoonUnit
+						|| position.getSourceStart() != firstType.declarationSourceStart) {
+					return false;
+				}
+
+				// An intervening file comment would overlap the type's extended source fragment.
+				return PositionBuilder.findNextNonWhitespace(false, contents, firstType.declarationSourceStart - 1, end + 1) == -1;
 			}
 
 			private boolean isCommentBetweenElementPosition(CtElement element) {
