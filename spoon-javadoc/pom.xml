@@ -16,10 +16,6 @@
     <name>Spoon Javadoc</name>
     <description>A javadoc parser for the java source code analysis tool spoon.</description>
     <url>http://spoon.gforge.inria.fr/</url>
-    <properties>
-        <maven.compiler.release>25</maven.compiler.release>
-        <maven.compiler.testRelease>25</maven.compiler.testRelease>
-    </properties>
     <scm>
         <url>https://github.com/INRIA/spoon/tree/${project.scm.tag}/spoon-javadoc</url>
         <connection>scm:git:https://github.com/INRIA/spoon.git</connection>

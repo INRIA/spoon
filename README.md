@@ -38,8 +38,8 @@ If you need professional support on Spoon (development, training, extension), yo
 
 **Required Java version:**
 
-- Spoon versions after 11.5.0 require JDK 25 or later (Eclipse JDT 3.48+ is compiled for Java 25).
-- Spoon 11.x up to 11.5.0 requires JDK 17 or later.
+- Spoon 12.x requires JDK 25 or later.
+- Spoon 11.x requires JDK 17 or later.
 - Spoon 10.x requires JDK 11 or later.
 - Spoon 9.x requires Java 8.
 
