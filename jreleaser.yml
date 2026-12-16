@@ -3,7 +3,7 @@ project:
   description: Spoon is an open-source library to analyze, rewrite, transform, transpile Java source code.
   longDescription: Spoon is an open-source library to analyze, rewrite, transform, transpile Java source code.
     It parses source files to build a well-designed AST with powerful analysis and transformation API.
-    It supports modern Java versions up to Java 25.
+    It supports modern Java versions up to Java 27.
   authors:
     - monperrus
     - nharrand
