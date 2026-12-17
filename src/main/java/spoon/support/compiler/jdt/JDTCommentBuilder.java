@@ -560,6 +560,31 @@ public class JDTCommentBuilder {
 				setVisitCompilationUnitContent(true);
 			}
 
+			private boolean isLeadingTypeJavadoc(CtElement element) {
+				if (start != 0 || !(element instanceof CtType<?>)
+						|| comment.getCommentType() != CtComment.CommentType.JAVADOC) {
+					return false;
+				}
+				if (declarationUnit.types == null || declarationUnit.types.length == 0) {
+					return false;
+				}
+
+				// At offset zero JDT can link the Javadoc to the first type but exclude it from the declaration range.
+				var firstType = declarationUnit.types[0];
+				SourcePosition position = element.getPosition();
+				var javadoc = firstType.javadoc;
+				if (javadoc == null || javadoc.sourceStart != start || javadoc.sourceEnd != end) {
+					return false;
+				}
+				if (!position.isValidPosition() || position.getCompilationUnit() != spoonUnit
+						|| position.getSourceStart() != firstType.declarationSourceStart) {
+					return false;
+				}
+
+				// An intervening file comment would overlap the type's extended source fragment.
+				return PositionBuilder.findNextNonWhitespace(false, contents, firstType.declarationSourceStart - 1, end + 1) == -1;
+			}
+
 			private boolean isCommentBetweenElementPosition(CtElement element) {
 				return (element.getPosition().isValidPosition()
 						&& element.getPosition().getSourceStart() <= this.start
@@ -582,7 +607,7 @@ public class JDTCommentBuilder {
 				boolean betweenElementPosition = this.isCommentBetweenElementPosition(element);
 				boolean bodyBetweenElementPosition = (body != null) && this.isCommentBetweenElementPosition(body);
 
-				if (betweenElementPosition || bodyBetweenElementPosition) {
+				if (betweenElementPosition || bodyBetweenElementPosition || isLeadingTypeJavadoc(element)) {
 					commentParent = element;
 					element.accept(this);
 				}
