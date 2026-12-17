@@ -263,6 +263,7 @@ public class ImportCleaner extends ImportAnalyzer<ImportCleaner.Context> {
 		void onCompilationUnitProcessed(CtCompilationUnit compilationUnit) {
 			ModelList<CtImport> existingImports = compilationUnit.getImports();
 			Set<CtImport> computedImports = new HashSet<>(this.computedImports.values());
+			Set<CtImport> conflicts = findWildcardConflicts(existingImports, computedImports);
 			topfor: for (CtImport oldImport : new ArrayList<>(existingImports)) {
 				if (oldImport.getImportKind() == CtImportKind.MODULE) {
 					// be conservative: do not remove any module imports
@@ -292,7 +293,8 @@ public class ImportCleaner extends ImportAnalyzer<ImportCleaner.Context> {
 					}
 
 					if (oldImport.getImportKind() == CtImportKind.ALL_TYPES) {
-						if (removeAllTypeImportWithPackage(computedImports, ((CtPackageReference) oldImport.getReference()).getQualifiedName())) {
+						String packageName = ((CtPackageReference) oldImport.getReference()).getQualifiedName();
+						if (removeAllTypeImportWithPackage(computedImports, packageName, conflicts) || conflicts.contains(oldImport)) {
 							//this All types import still imports some type. Keep it
 							continue;
 						}
@@ -367,11 +369,47 @@ public class ImportCleaner extends ImportAnalyzer<ImportCleaner.Context> {
 		throw new SpoonException("Unexpected import type: " + ref.getClass());
 	}
 
+	// Identify both wildcards and the disambiguating type before processing imports in source order.
+	private static Set<CtImport> findWildcardConflicts(Collection<CtImport> existingImports, Set<CtImport> computedImports) {
+		Map<String, CtImport> wildcards = new HashMap<>();
+		for (CtImport existing : existingImports) {
+			if (existing.getImportKind() == CtImportKind.ALL_TYPES) {
+				wildcards.put(((CtPackageReference) existing.getReference()).getQualifiedName(), existing);
+			}
+		}
+		if (wildcards.size() < 2) {
+			return Set.of();
+		}
+		Set<CtImport> conflicts = new HashSet<>();
+		for (CtImport candidate : computedImports) {
+			if (candidate.getImportKind() != CtImportKind.TYPE) {
+				continue;
+			}
+			CtTypeReference<?> type = (CtTypeReference<?>) candidate.getReference();
+			CtImport covering = type.getPackage() == null ? null : wildcards.get(type.getPackage().getQualifiedName());
+			if (covering == null) {
+				continue;
+			}
+			for (CtImport other : wildcards.values()) {
+				if (other == covering) {
+					continue;
+				}
+				CtPackageReference pkg = (CtPackageReference) other.getReference();
+				if (pkg.getDeclaration() == null || type.getFactory().Type().get(pkg.getQualifiedName() + "." + type.getSimpleName()) != null) {
+					conflicts.add(covering);
+					conflicts.add(other);
+					conflicts.add(candidate);
+				}
+			}
+		}
+		return conflicts;
+	}
+
 	/**
-	 * removes all type imports with the same package from the `imports`
+	 * Removes type imports covered unambiguously by the package wildcard.
 	 * @return true if at least one import with the same package exists
 	 */
-	private boolean removeAllTypeImportWithPackage(Set<CtImport> imports, String packageName) {
+	private boolean removeAllTypeImportWithPackage(Set<CtImport> imports, String packageName, Set<CtImport> conflicts) {
 		boolean found = false;
 		for (Iterator<CtImport> iter = imports.iterator(); iter.hasNext();) {
 			CtImport newImport = iter.next();
@@ -379,7 +417,7 @@ public class ImportCleaner extends ImportAnalyzer<ImportCleaner.Context> {
 				CtTypeReference<?> typeRef = (CtTypeReference<?>) newImport.getReference();
 				if (typeRef.getPackage() != null && packageName.equals(typeRef.getPackage().getQualifiedName())) {
 					found = true;
-					if (canRemoveImports) {
+					if (canRemoveImports && !conflicts.contains(newImport)) {
 						iter.remove();
 					}
 				}
