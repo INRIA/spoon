@@ -21,6 +21,7 @@
 
     <modules>
         <module>../spoon-javadoc</module>
+        <module>../spoon-rewrite</module>
         <module>..</module>
     </modules>
 
