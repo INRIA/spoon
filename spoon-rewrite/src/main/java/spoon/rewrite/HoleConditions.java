@@ -9,7 +9,6 @@ package spoon.rewrite;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import java.util.function.Predicate;
 
 import spoon.SpoonException;
@@ -21,27 +20,21 @@ import spoon.reflect.declaration.CtMethod;
 import spoon.reflect.declaration.CtParameter;
 
 final class HoleConditions {
-	private static final Set<String> MATCHES = Set.of(Matches.class.getName());
-	private static final Set<String> NOT_MATCHES = Set.of(NotMatches.class.getName());
-
 	private HoleConditions() {
 	}
 
 	static List<Predicate<? super CtExpression<?>>> read(CtMethod<?> method, CtParameter<?> parameter) {
 		List<Predicate<? super CtExpression<?>>> result = new ArrayList<>();
 		for (CtAnnotation<?> annotation : parameter.getAnnotations()) {
-			String name = annotation.getAnnotationType().getQualifiedName();
-			if (MATCHES.contains(name)) {
-				result.add(new AnnotationCondition(instantiate(method, annotation), false));
-			} else if (NOT_MATCHES.contains(name)) {
-				result.add(new AnnotationCondition(instantiate(method, annotation), true));
+			if (Annotations.is(annotation, Matches.class)) {
+				HoleMatcher matcher = instantiate(method, annotation);
+				result.add(matcher::matches);
+			} else if (Annotations.is(annotation, NotMatches.class)) {
+				HoleMatcher matcher = instantiate(method, annotation);
+				result.add(expression -> !matcher.matches(expression));
 			}
 		}
 		return result;
-	}
-
-	static boolean isAnnotationCondition(Predicate<?> condition) {
-		return condition instanceof AnnotationCondition;
 	}
 
 	private static HoleMatcher instantiate(CtMethod<?> method, CtAnnotation<?> annotation) {
@@ -73,21 +66,6 @@ final class HoleConditions {
 				}
 				name = name.substring(0, dot) + '$' + name.substring(dot + 1);
 			}
-		}
-	}
-
-	private static final class AnnotationCondition implements Predicate<CtExpression<?>> {
-		private final HoleMatcher matcher;
-		private final boolean negated;
-
-		AnnotationCondition(HoleMatcher matcher, boolean negated) {
-			this.matcher = matcher;
-			this.negated = negated;
-		}
-
-		@Override
-		public boolean test(CtExpression<?> expression) {
-			return matcher.matches(expression) != negated;
 		}
 	}
 }

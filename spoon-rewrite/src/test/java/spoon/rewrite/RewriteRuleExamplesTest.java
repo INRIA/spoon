@@ -7,8 +7,6 @@ import org.junit.jupiter.api.Test;
 import spoon.Launcher;
 import spoon.reflect.declaration.CtClass;
 import spoon.reflect.declaration.CtType;
-import spoon.rewrite.Rewrite;
-import spoon.rewrite.RewriteRule;
 import spoon.rewrite.testclasses.examples.ArraySum;
 import spoon.rewrite.testclasses.examples.AsListToListOf;
 import spoon.rewrite.testclasses.examples.CollectionIsEmpty;

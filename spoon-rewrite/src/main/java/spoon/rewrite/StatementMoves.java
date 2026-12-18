@@ -8,14 +8,18 @@
 package spoon.rewrite;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import spoon.reflect.code.CtAbstractSwitch;
 import spoon.reflect.code.CtBreak;
 import spoon.reflect.code.CtCFlowBreak;
-import spoon.reflect.code.CtContinue;
 import spoon.reflect.code.CtInvocation;
+import spoon.reflect.code.CtLabelledFlowBreak;
 import spoon.reflect.code.CtLocalVariable;
 import spoon.reflect.code.CtLoop;
 import spoon.reflect.code.CtReturn;
@@ -43,7 +47,7 @@ final class StatementMoves {
 		Template before = match.getTemplate();
 		for (Map.Entry<CtInvocation<?>, PlaceholderMethod> call : before.getPlaceholderCalls().entrySet()) {
 			Bindings.PlaceholderValue value = match.getBindings().getPlaceholder(call.getValue().getName());
-			if (value == null || value.statements == null) {
+			if (value == null || !value.isStatements()) {
 				continue;
 			}
 			List<CtInvocation<?>> moved = new ArrayList<>();
@@ -54,12 +58,12 @@ final class StatementMoves {
 			}
 			List<String> context = jumpContext(call.getKey(), before.getTemplateMethod());
 			boolean changesContext = moved.stream().anyMatch(target -> !jumpContext(target, after.getTemplateMethod()).equals(context));
-			if (changesContext && hasEscapingJump(value.statements)) {
+			if (changesContext && hasEscapingJump(value.statements())) {
 				return false;
 			}
 			boolean narrows = isTopLevel(call.getKey(), before.getTemplateMethod())
 					&& moved.stream().anyMatch(target -> !isTopLevel(target, after.getTemplateMethod()));
-			if (narrows && declarationUsedAfter(value.statements)) {
+			if (narrows && declarationUsedAfter(value.statements())) {
 				return false;
 			}
 		}
@@ -84,7 +88,7 @@ final class StatementMoves {
 		for (CtElement statement : statements) {
 			for (CtCFlowBreak jump : statement.getElements(new TypeFilter<>(CtCFlowBreak.class))) {
 				CtElement target = target(jump);
-				if (target == null || !isInside(target, statements)) {
+				if (target == null || !Rewriter.isInsideAny(target, statements)) {
 					return true;
 				}
 			}
@@ -99,10 +103,10 @@ final class StatementMoves {
 		if (jump instanceof CtYieldStatement) {
 			return jump.getParent(CtSwitchExpression.class);
 		}
-		String label = jump instanceof CtBreak ? ((CtBreak) jump).getTargetLabel() : jump instanceof CtContinue ? ((CtContinue) jump).getTargetLabel() : null;
-		if (!(jump instanceof CtBreak) && !(jump instanceof CtContinue)) {
+		if (!(jump instanceof CtLabelledFlowBreak)) {
 			return null;
 		}
+		String label = ((CtLabelledFlowBreak) jump).getTargetLabel();
 		for (CtElement current = jump.getParent(); current != null && !(current instanceof CtExecutable) && !(current instanceof CtType); current = current.getParent()) {
 			if (label != null ? current instanceof CtStatement && label.equals(((CtStatement) current).getLabel())
 					: current instanceof CtLoop || jump instanceof CtBreak && current instanceof CtSwitch) {
@@ -118,26 +122,24 @@ final class StatementMoves {
 		if (scope == null) {
 			return false;
 		}
+		Set<String> names = new HashSet<>();
+		Set<CtElement> declarations = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (CtElement statement : statements) {
-			if (!(statement instanceof CtLocalVariable)) {
-				continue;
-			}
-			for (CtVariableAccess<?> access : scope.getElements(new TypeFilter<>(CtVariableAccess.class))) {
-				if (access.getVariable() != null && access.getVariable().getSimpleName().equals(((CtLocalVariable<?>) statement).getSimpleName())
-						&& access.getVariable().getDeclaration() == statement && !isInside(access, statements)) {
-					return true;
-				}
+			if (statement instanceof CtLocalVariable) {
+				names.add(((CtLocalVariable<?>) statement).getSimpleName());
+				declarations.add(statement);
 			}
 		}
-		return false;
-	}
-
-	static boolean isInside(CtElement element, List<CtElement> containers) {
-		for (CtElement container : containers) {
-			if (element == container || element.hasParent(container)) {
+		if (declarations.isEmpty()) {
+			return false;
+		}
+		for (CtVariableAccess<?> access : scope.getElements(new TypeFilter<>(CtVariableAccess.class))) {
+			if (access.getVariable() != null && names.contains(access.getVariable().getSimpleName())
+					&& declarations.contains(access.getVariable().getDeclaration()) && !Rewriter.isInsideAny(access, statements)) {
 				return true;
 			}
 		}
 		return false;
 	}
+
 }

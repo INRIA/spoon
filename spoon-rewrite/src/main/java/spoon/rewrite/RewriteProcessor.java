@@ -19,7 +19,7 @@ import spoon.support.Experimental;
  * A processor applying rewrite rules to every top level type of the model in one traversal per type.
  */
 @Experimental
-public class RewriteProcessor extends AbstractProcessor<CtType<?>> {
+public final class RewriteProcessor extends AbstractProcessor<CtType<?>> {
 	private final RewriteRules rules;
 	private final RewriteRules.Strategy strategy;
 	private final List<Rewrite> rewrites = new ArrayList<>();

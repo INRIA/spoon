@@ -71,11 +71,7 @@ public final class RewriteRules {
 		return new RewriteRules(result);
 	}
 
-	/**
-	 * @param type a class
-	 * @return {@code type} and its nested classes, at any depth, that declare at least one before template
-	 */
-	public static List<CtType<?>> ruleTypes(CtType<?> type) {
+	private static List<CtType<?>> ruleTypes(CtType<?> type) {
 		List<CtType<?>> result = new ArrayList<>();
 		collect(type, result);
 		return result;

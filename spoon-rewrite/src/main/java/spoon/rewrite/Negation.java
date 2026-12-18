@@ -17,6 +17,7 @@ import spoon.reflect.code.CtInvocation;
 import spoon.reflect.code.CtLiteral;
 import spoon.reflect.code.CtUnaryOperator;
 import spoon.reflect.code.UnaryOperatorKind;
+import spoon.reflect.declaration.CtElement;
 
 final class Negation {
 	private Negation() {
@@ -34,7 +35,7 @@ final class Negation {
 			anyOf.setArguments(negated);
 			return anyOf;
 		}
-		if (expression instanceof CtUnaryOperator && ((CtUnaryOperator<?>) expression).getKind() == UnaryOperatorKind.NOT && expression.getTypeCasts().isEmpty()) {
+		if (isNot(expression)) {
 			CtExpression<?> operand = ((CtUnaryOperator<?>) expression).getOperand();
 			operand.setParent(null);
 			return operand;
@@ -56,9 +57,9 @@ final class Negation {
 				binary.setKind(binary.getKind() == BinaryOperatorKind.AND ? BinaryOperatorKind.OR : BinaryOperatorKind.AND);
 				return binary;
 			}
-			BinaryOperatorKind negated = negate(binary.getKind());
-			if (negated != null && (!isOrdering(binary.getKind()) || isIntegral(binary.getLeftHandOperand()) && isIntegral(binary.getRightHandOperand()))) {
-				binary.setKind(negated);
+			BinaryOperatorKind flipped = flippedKind(binary);
+			if (flipped != null) {
+				binary.setKind(flipped);
 				return binary;
 			}
 		}
@@ -67,6 +68,19 @@ final class Negation {
 		not.setType(expression.getFactory().Type().booleanPrimitiveType());
 		not.setOperand(expression);
 		return not;
+	}
+
+	static boolean isNot(CtElement element) {
+		return element instanceof CtUnaryOperator && ((CtUnaryOperator<?>) element).getKind() == UnaryOperatorKind.NOT
+				&& ((CtUnaryOperator<?>) element).getTypeCasts().isEmpty();
+	}
+
+	private static BinaryOperatorKind flippedKind(CtBinaryOperator<?> binary) {
+		BinaryOperatorKind negated = negate(binary.getKind());
+		if (negated == null || isOrdering(binary.getKind()) && !(isIntegral(binary.getLeftHandOperand()) && isIntegral(binary.getRightHandOperand()))) {
+			return null;
+		}
+		return negated;
 	}
 
 	private static BinaryOperatorKind negate(BinaryOperatorKind kind) {
@@ -93,7 +107,7 @@ final class Negation {
 	}
 
 	private static boolean isIntegral(CtExpression<?> operand) {
-		return PrimitiveTypes.isIntegral(Hole.staticType(operand));
+		return PrimitiveTypes.isIntegral(Expressions.staticType(operand));
 	}
 
 	static boolean isSimplyNegatable(CtExpression<?> expression) {
@@ -101,11 +115,9 @@ final class Negation {
 			return false;
 		}
 		if (expression instanceof CtBinaryOperator) {
-			CtBinaryOperator<?> binary = (CtBinaryOperator<?>) expression;
-			return negate(binary.getKind()) != null
-					&& (!isOrdering(binary.getKind()) || isIntegral(binary.getLeftHandOperand()) && isIntegral(binary.getRightHandOperand()));
+			return flippedKind((CtBinaryOperator<?>) expression) != null;
 		}
-		return expression instanceof CtUnaryOperator && ((CtUnaryOperator<?>) expression).getKind() == UnaryOperatorKind.NOT
+		return isNot(expression)
 				|| expression instanceof CtLiteral && ((CtLiteral<?>) expression).getValue() instanceof Boolean;
 	}
 }

@@ -7,17 +7,17 @@
  */
 package spoon.rewrite;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
-import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 import spoon.SpoonException;
 import spoon.reflect.code.CtExpression;
@@ -32,36 +32,36 @@ import spoon.support.Experimental;
  */
 @Experimental
 public final class Bindings {
-	private static final Bindings EMPTY = new Bindings(Collections.emptyMap(), Collections.emptyMap(), Collections.emptyMap(), Collections.emptyMap(), Collections.emptyMap());
+	private static final Bindings EMPTY = new Bindings(Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
 
-	static final class PlaceholderValue {
-		final CtExpression<?> expression;
-		final List<CtElement> statements;
-		final List<Object> arguments;
-
-		PlaceholderValue(CtExpression<?> expression, List<Object> arguments) {
-			this.expression = expression;
-			this.statements = null;
-			this.arguments = arguments;
+	record PlaceholderValue(CtExpression<?> expression, List<CtElement> statements, List<List<CtElement>> arguments) {
+		static PlaceholderValue ofExpression(CtExpression<?> expression, List<List<CtElement>> arguments) {
+			return new PlaceholderValue(expression, null, arguments);
 		}
 
-		PlaceholderValue(List<CtElement> statements, List<Object> arguments) {
-			this.expression = null;
-			this.statements = List.copyOf(statements);
-			this.arguments = arguments;
+		static PlaceholderValue ofStatements(List<CtElement> statements, List<List<CtElement>> arguments) {
+			return new PlaceholderValue(null, List.copyOf(statements), arguments);
+		}
+
+		boolean isStatements() {
+			return statements != null;
+		}
+
+		List<CtElement> elements() {
+			return isStatements() ? statements : List.of(expression);
 		}
 	}
 
-	private final Map<String, Object> values;
 	private record TypeBinding(CtTypeReference<?> type, boolean exact) {
 	}
 
+	private final Map<String, List<CtElement>> values;
 	private final Map<String, TypeBinding> types;
 	private final Map<String, List<String>> localNames;
 	private final Map<CtVariable<?>, CtVariable<?>> locals;
 	private final Map<String, PlaceholderValue> placeholders;
 
-	private Bindings(Map<String, Object> values, Map<String, TypeBinding> types, Map<String, List<String>> localNames,
+	private Bindings(Map<String, List<CtElement>> values, Map<String, TypeBinding> types, Map<String, List<String>> localNames,
 			Map<CtVariable<?>, CtVariable<?>> locals, Map<String, PlaceholderValue> placeholders) {
 		this.values = values;
 		this.types = types;
@@ -80,7 +80,7 @@ public final class Bindings {
 		if (!values.containsKey(name)) {
 			return this;
 		}
-		Map<String, Object> copy = new LinkedHashMap<>(values);
+		Map<String, List<CtElement>> copy = new LinkedHashMap<>(values);
 		copy.remove(name);
 		return new Bindings(Collections.unmodifiableMap(copy), types, localNames, locals, placeholders);
 	}
@@ -100,43 +100,22 @@ public final class Bindings {
 
 	List<CtElement> getValueElements() {
 		List<CtElement> result = new ArrayList<>();
-		for (Object value : values.values()) {
-			if (value instanceof CtElement) {
-				result.add((CtElement) value);
-			} else {
-				for (Object item : (List<?>) value) {
-					result.add((CtElement) item);
-				}
-			}
-		}
+		values.values().forEach(result::addAll);
 		return result;
 	}
 
-	List<CtElement> getPlaceholderExpressions() {
+	List<CtElement> getPlaceholderElements() {
 		List<CtElement> result = new ArrayList<>();
 		for (PlaceholderValue value : placeholders.values()) {
-			if (value.expression != null) {
-				result.add(value.expression);
-			} else {
-				result.addAll(value.statements);
-			}
+			result.addAll(value.elements());
 		}
 		return result;
 	}
 
 	Bindings mapValues(UnaryOperator<CtElement> mapping) {
-		Map<String, Object> copy = new LinkedHashMap<>();
-		for (Map.Entry<String, Object> entry : values.entrySet()) {
-			Object value = entry.getValue();
-			if (value instanceof CtElement) {
-				copy.put(entry.getKey(), mapping.apply((CtElement) value));
-			} else {
-				List<CtElement> items = new ArrayList<>();
-				for (Object item : (List<?>) value) {
-					items.add(mapping.apply((CtElement) item));
-				}
-				copy.put(entry.getKey(), Collections.unmodifiableList(items));
-			}
+		Map<String, List<CtElement>> copy = new LinkedHashMap<>();
+		for (Map.Entry<String, List<CtElement>> entry : values.entrySet()) {
+			copy.put(entry.getKey(), entry.getValue().stream().map(mapping).collect(Collectors.toUnmodifiableList()));
 		}
 		return new Bindings(Collections.unmodifiableMap(copy), types, localNames, locals, placeholders);
 	}
@@ -161,7 +140,7 @@ public final class Bindings {
 	 */
 	public Bindings with(String name, CtElement value) {
 		Objects.requireNonNull(value, "value");
-		return withValue(name, value);
+		return withAll(name, List.of(value));
 	}
 
 	/**
@@ -172,13 +151,9 @@ public final class Bindings {
 	 * @return the new bindings, this instance is not modified
 	 */
 	public Bindings withAll(String name, List<? extends CtElement> values) {
-		return withValue(name, List.copyOf(values));
-	}
-
-	private Bindings withValue(String name, Object value) {
 		Objects.requireNonNull(name, "name");
-		Map<String, Object> copy = new LinkedHashMap<>(values);
-		copy.put(name, value);
+		Map<String, List<CtElement>> copy = new LinkedHashMap<>(this.values);
+		copy.put(name, List.copyOf(values));
 		return new Bindings(Collections.unmodifiableMap(copy), types, localNames, locals, placeholders);
 	}
 
@@ -210,9 +185,7 @@ public final class Bindings {
 	 * @return the new bindings, this instance is not modified
 	 */
 	public Bindings withLocalName(String templateName, String targetName) {
-		Map<String, List<String>> copy = new LinkedHashMap<>(localNames);
-		copy.putIfAbsent(templateName, List.of(targetName));
-		return new Bindings(values, types, Collections.unmodifiableMap(copy), locals, placeholders);
+		return withLocalNames(templateName, List.of(targetName));
 	}
 
 	Bindings withLocalNames(String templateName, List<String> targetNames) {
@@ -236,8 +209,8 @@ public final class Bindings {
 	Bindings withLocal(CtVariable<?> templateVariable, CtVariable<?> targetVariable) {
 		Map<CtVariable<?>, CtVariable<?>> copy = new IdentityHashMap<>(locals);
 		copy.put(templateVariable, targetVariable);
-		return new Bindings(values, types, localNames, Collections.unmodifiableMap(copy), placeholders)
-				.withLocalName(templateVariable.getSimpleName(), targetVariable.getSimpleName());
+		Bindings result = new Bindings(values, types, localNames, Collections.unmodifiableMap(copy), placeholders);
+		return localNames.containsKey(templateVariable.getSimpleName()) ? result : result.withLocalName(templateVariable.getSimpleName(), targetVariable.getSimpleName());
 	}
 
 	CtVariable<?> getLocal(CtVariable<?> templateVariable) {
@@ -254,18 +227,11 @@ public final class Bindings {
 	 * @throws SpoonException if the hole is not bound or is a {@link Repeated} hole bound to several elements
 	 */
 	public CtElement get(String name) {
-		Object value = values.get(name);
-		if (value == null) {
-			throw new SpoonException("No value is bound to hole '" + name + "'");
-		}
-		if (value instanceof List) {
-			List<?> list = (List<?>) value;
-			if (list.size() == 1) {
-				return (CtElement) list.get(0);
-			}
+		List<CtElement> bound = getAll(name);
+		if (bound.size() != 1) {
 			throw new SpoonException("Hole '" + name + "' is repeated, use getAll");
 		}
-		return (CtElement) value;
+		return bound.get(0);
 	}
 
 	/**
@@ -273,13 +239,12 @@ public final class Bindings {
 	 * @return the elements bound to a {@link Repeated} hole, or the single element bound to another hole
 	 * @throws SpoonException if the hole is not bound
 	 */
-	@SuppressWarnings("unchecked")
 	public List<CtElement> getAll(String name) {
-		Object value = values.get(name);
-		if (value == null) {
+		List<CtElement> bound = values.get(name);
+		if (bound == null) {
 			throw new SpoonException("No value is bound to hole '" + name + "'");
 		}
-		return value instanceof List ? (List<CtElement>) value : List.of((CtElement) value);
+		return bound;
 	}
 
 	public Optional<CtTypeReference<?>> getType(String typeVariable) {

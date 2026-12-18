@@ -67,9 +67,10 @@ Internally this synthesizes a template method, so both entry points share one en
 
 ## Examples
 
-Eight rules in `src/test/java/spoon/rewrite/testclasses/examples`, applied in `RewriteRuleExamplesTest`:
-NullCheckToRequireNonNull, MapGetOrDefault, CollectionIsEmpty, OptionalOrElse, SimplifyBooleanReturn,
-RedundantTrueComparison, UnmodifiableCopy, ParseInt.
+Thirteen rules in `src/test/java/spoon/rewrite/testclasses/examples`, applied in `RewriteRuleExamplesTest`:
+NullCheckToRequireNonNull, MapGetOrDefault, CollectionIsEmpty, CollectionIsEmptyCompact, OptionalOrElse,
+SimplifyBooleanReturn, RedundantTrueComparison, UnmodifiableCopy, ParseInt, ArraySum, AsListToListOf,
+ConstantFirstEquals, ToStringNullSafe.
 
 They first exposed three limits, all fixed since: type variables were not unified (MapGetOrDefault produced
 `m.getOrDefault(w, "x")` on a `Map<String, Integer>`), template locals only matched equally named variables, and

@@ -5,6 +5,7 @@ import java.util.Objects;
 import spoon.rewrite.AfterTemplate;
 import spoon.rewrite.BeforeTemplate;
 import spoon.rewrite.Matches;
+import spoon.rewrite.qodana.matchers.IsNonNullLiteral;
 
 public class ConstantFirstEquals {
 	@BeforeTemplate

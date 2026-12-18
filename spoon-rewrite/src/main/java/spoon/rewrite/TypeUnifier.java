@@ -50,16 +50,9 @@ final class TypeUnifier {
 
 	private boolean isForeign(CtTypeParameter declaration) {
 		CtFormalTypeDeclarer declarer = declaration.getTypeParameterDeclarer();
-		for (CtTypeParameter owned : typeVariables) {
-			if (owned.getTypeParameterDeclarer() == declarer) {
-				return false;
-			}
-			CtType<?> ownerType = declarer instanceof CtTypeMember ? ((CtTypeMember) declarer).getDeclaringType() : null;
-			if (ownerType != null && ownerType == owned.getTypeParameterDeclarer()) {
-				return false;
-			}
-		}
-		return true;
+		CtType<?> ownerType = declarer instanceof CtTypeMember ? ((CtTypeMember) declarer).getDeclaringType() : null;
+		return typeVariables.stream().map(CtTypeParameter::getTypeParameterDeclarer)
+				.noneMatch(owner -> owner == declarer || ownerType != null && owner == ownerType);
 	}
 
 	Bindings accept(CtTypeReference<?> required, CtTypeReference<?> actual, Bindings bindings) {
@@ -95,7 +88,7 @@ final class TypeUnifier {
 		if (Object.class.getName().equals(requiredName)) {
 			return bindings;
 		}
-		CtTypeReference<?> view = asSupertype(actual.isPrimitive() ? actual.box() : actual, requiredName, 0);
+		CtTypeReference<?> view = asSupertype(actual.isPrimitive() ? actual.box() : actual, requiredName);
 		if (view == null) {
 			return null;
 		}
@@ -118,7 +111,7 @@ final class TypeUnifier {
 			}
 			return unifyArgument(((CtArrayTypeReference<?>) required).getComponentType(), ((CtArrayTypeReference<?>) actual).getComponentType(), bindings);
 		}
-		if (!erasureName(required).equals(erasureName(actual))) {
+		if (!sameErasure(required, actual)) {
 			return null;
 		}
 		return unifyArguments(required.getActualTypeArguments(), actual.getActualTypeArguments(), bindings);
@@ -144,7 +137,7 @@ final class TypeUnifier {
 		if (required.isUpper()) {
 			return accept(bound, actualBound, bindings);
 		}
-		return asSupertype(bound, erasureName(actualBound), 0) != null ? bindings : null;
+		return isSubtype(bound, erasureName(actualBound)) ? bindings : null;
 	}
 
 	private Bindings unifyArguments(List<CtTypeReference<?>> required, List<CtTypeReference<?>> actual, Bindings bindings) {
@@ -166,20 +159,20 @@ final class TypeUnifier {
 			}
 			return exact ? bindings.withExactType(name, actual) : bindings.withType(name, actual);
 		}
-		boolean sameErasure = erasureName(bound).equals(erasureName(actual));
-		if (exact && actual.isPrimitive() && !bindings.isExactType(name) && erasureName(bound).equals(erasureName(actual.box()))) {
+		boolean sameErasure = sameErasure(bound, actual);
+		if (exact && actual.isPrimitive() && !bindings.isExactType(name) && sameErasure(bound, actual.box())) {
 			return bindings.withExactType(name, actual);
 		}
 		if (exact) {
 			if (sameErasure) {
 				return bindings.isExactType(name) ? bindings : bindings.withExactType(name, actual);
 			}
-			return !bindings.isExactType(name) && asSupertype(bound, erasureName(actual), 0) != null && withinBounds(name, actual) ? bindings.withExactType(name, actual) : null;
+			return !bindings.isExactType(name) && isSubtype(bound, erasureName(actual)) && withinBounds(name, actual) ? bindings.withExactType(name, actual) : null;
 		}
-		if (sameErasure || asSupertype(actual, erasureName(bound), 0) != null) {
+		if (sameErasure || isSubtype(actual, erasureName(bound))) {
 			return bindings;
 		}
-		if (!bindings.isExactType(name) && asSupertype(bound, erasureName(actual), 0) != null && withinBounds(name, actual)) {
+		if (!bindings.isExactType(name) && isSubtype(bound, erasureName(actual)) && withinBounds(name, actual)) {
 			return bindings.withType(name, actual);
 		}
 		return null;
@@ -202,7 +195,7 @@ final class TypeUnifier {
 				continue;
 			}
 			String boundName = erasureName(bound);
-			if (!Object.class.getName().equals(boundName) && asSupertype(actual, boundName, 0) == null) {
+			if (!Object.class.getName().equals(boundName) && !isSubtype(actual, boundName)) {
 				return false;
 			}
 		}
@@ -218,7 +211,7 @@ final class TypeUnifier {
 			}
 			CtTypeReference<?> boundValue = bindings.getType(bound.getSimpleName()).orElse(null);
 			if (boundValue != null && !CtTypeReference.NULL_TYPE_NAME.equals(actual.getSimpleName())
-					&& asSupertype(actual.isPrimitive() ? actual.box() : actual, erasureName(boundValue), 0) == null) {
+					&& !isSubtype(actual.isPrimitive() ? actual.box() : actual, erasureName(boundValue))) {
 				return false;
 			}
 		}
@@ -233,7 +226,34 @@ final class TypeUnifier {
 		}
 	}
 
-	static CtTypeReference<?> asSupertype(CtTypeReference<?> actual, String requiredName, int depth) {
+	static boolean sameErasure(CtTypeReference<?> a, CtTypeReference<?> b) {
+		if (a == null || b == null) {
+			return a == b;
+		}
+		return erasureName(a).equals(erasureName(b));
+	}
+
+	static boolean sameErasures(List<CtTypeReference<?>> a, List<CtTypeReference<?>> b) {
+		if (a.size() != b.size()) {
+			return false;
+		}
+		for (int i = 0; i < a.size(); i++) {
+			if (!sameErasure(a.get(i), b.get(i))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	static boolean isSubtype(CtTypeReference<?> actual, String requiredName) {
+		return asSupertype(actual, requiredName) != null;
+	}
+
+	static CtTypeReference<?> asSupertype(CtTypeReference<?> actual, String requiredName) {
+		return asSupertype(actual, requiredName, 0);
+	}
+
+	private static CtTypeReference<?> asSupertype(CtTypeReference<?> actual, String requiredName, int depth) {
 		if (actual == null || depth > MAX_SUPERTYPE_DEPTH) {
 			return null;
 		}

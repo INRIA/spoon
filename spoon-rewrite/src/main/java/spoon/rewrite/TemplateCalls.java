@@ -7,30 +7,23 @@
  */
 package spoon.rewrite;
 
-import java.util.Set;
-
 import spoon.reflect.code.CtInvocation;
 import spoon.reflect.reference.CtExecutableReference;
 
 final class TemplateCalls {
-	private static final Set<String> TYPES = Set.of(Templates.class.getName());
-
 	private TemplateCalls() {
 	}
 
-	static boolean is(Object element, String name) {
+	static boolean isTemplatesCall(Object element) {
 		if (!(element instanceof CtInvocation)) {
 			return false;
 		}
 		CtExecutableReference<?> executable = ((CtInvocation<?>) element).getExecutable();
-		return executable != null
-				&& name.equals(executable.getSimpleName())
-				&& executable.getDeclaringType() != null
-				&& TYPES.contains(executable.getDeclaringType().getQualifiedName());
+		return executable != null && executable.getDeclaringType() != null
+				&& Templates.class.getName().equals(executable.getDeclaringType().getQualifiedName());
 	}
 
-	static boolean isAny(Object element) {
-		return is(element, "anyOf") || is(element, "asVarargs") || is(element, "emitComment")
-				|| is(element, "emitCommentBefore") || is(element, "isInstance") || is(element, "clazz");
+	static boolean is(Object element, String name) {
+		return isTemplatesCall(element) && name.equals(((CtInvocation<?>) element).getExecutable().getSimpleName());
 	}
 }

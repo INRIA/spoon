@@ -8,19 +8,13 @@
 package spoon.rewrite;
 
 import java.util.List;
-import java.util.Set;
 
-import spoon.reflect.code.CtExpression;
-import spoon.reflect.code.CtLiteral;
 import spoon.reflect.declaration.CtAnnotation;
 import spoon.reflect.declaration.CtMethod;
 import spoon.reflect.declaration.CtParameter;
 import spoon.reflect.reference.CtTypeReference;
 
 final class PlaceholderMethod {
-	private static final Set<String> PLACEHOLDER = Set.of(Placeholder.class.getName());
-	private static final Set<String> OPTIONAL = Set.of(MayOptionallyUse.class.getName());
-
 	private final CtMethod<?> method;
 	private final boolean allowsIdentity;
 	private final boolean[] optional;
@@ -32,19 +26,16 @@ final class PlaceholderMethod {
 	}
 
 	static PlaceholderMethod read(CtMethod<?> method) {
-		for (CtAnnotation<?> annotation : method.getAnnotations()) {
-			if (PLACEHOLDER.contains(annotation.getAnnotationType().getQualifiedName())) {
-				CtExpression<?> value = annotation.getValues().get("allowsIdentity");
-				boolean identity = value instanceof CtLiteral && Boolean.TRUE.equals(((CtLiteral<?>) value).getValue());
-				List<CtParameter<?>> parameters = method.getParameters();
-				boolean[] optional = new boolean[parameters.size()];
-				for (int i = 0; i < optional.length; i++) {
-					optional[i] = RewriteRule.hasAnnotation(parameters.get(i), OPTIONAL);
-				}
-				return new PlaceholderMethod(method, identity, optional);
-			}
+		CtAnnotation<?> annotation = Annotations.find(method, Placeholder.class);
+		if (annotation == null) {
+			return null;
 		}
-		return null;
+		List<CtParameter<?>> parameters = method.getParameters();
+		boolean[] optional = new boolean[parameters.size()];
+		for (int i = 0; i < optional.length; i++) {
+			optional[i] = Annotations.has(parameters.get(i), MayOptionallyUse.class);
+		}
+		return new PlaceholderMethod(method, Annotations.flag(annotation, "allowsIdentity", false), optional);
 	}
 
 	String getName() {

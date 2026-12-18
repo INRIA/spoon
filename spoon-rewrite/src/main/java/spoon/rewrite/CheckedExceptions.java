@@ -4,7 +4,8 @@
  * Copyright (C) 2006-2023 INRIA and contributors
  *
  * Spoon is available either under the terms of the MIT License (see LICENSE-MIT.txt) or the Cecill-C License (see LICENSE-CECILL-C.txt). You as the user are entitled to choose the terms under which to adopt Spoon.
- */package spoon.rewrite;
+ */
+package spoon.rewrite;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -86,7 +87,7 @@ final class CheckedExceptions {
 
 	private static List<CtTypeReference<?>> thrownBy(CtElement source) {
 		if (source instanceof CtThrow) {
-			CtTypeReference<?> type = Hole.staticType(((CtThrow) source).getThrownExpression());
+			CtTypeReference<?> type = Expressions.staticType(((CtThrow) source).getThrownExpression());
 			return type == null ? null : List.of(type);
 		}
 		CtAbstractInvocation<?> invocation = (CtAbstractInvocation<?>) source;
@@ -167,10 +168,10 @@ final class CheckedExceptions {
 		if (argument instanceof CtLambda) {
 			CtLambda<?> lambda = (CtLambda<?>) argument;
 			if (lambda.getExpression() != null) {
-				return Hole.staticType(lambda.getExpression());
+				return Expressions.staticType(lambda.getExpression());
 			}
 			List<CtReturn<?>> returns = lambda.getElements(new TypeFilter<>(CtReturn.class));
-			return returns.isEmpty() || returns.get(0).getReturnedExpression() == null ? null : Hole.staticType(returns.get(0).getReturnedExpression());
+			return returns.isEmpty() || returns.get(0).getReturnedExpression() == null ? null : Expressions.staticType(returns.get(0).getReturnedExpression());
 		}
 		return null;
 	}
@@ -190,75 +191,54 @@ final class CheckedExceptions {
 	}
 
 	private static boolean isCaughtWithin(CtElement source, CtElement root, CtTypeReference<?> exception) {
-		CtElement current = source;
-		while (current != root && current.isParentInitialized()) {
-			CtElement parent = current.getParent();
-			if (parent instanceof CtTry && isGuarded(current) && caughtTypes((CtTry) parent).stream().anyMatch(caught -> isSubtype(exception, caught))) {
-				return true;
-			}
-			current = parent;
-		}
-		return false;
+		return handlers(source, root).stream().flatMap(List::stream).anyMatch(caught -> isSubtype(exception, caught));
 	}
 
 	private static boolean isChecked(CtTypeReference<?> type) {
-		return TypeUnifier.asSupertype(type, THROWABLE, 0) != null
-				&& TypeUnifier.asSupertype(type, RUNTIME_EXCEPTION, 0) == null
-				&& TypeUnifier.asSupertype(type, ERROR, 0) == null;
+		return TypeUnifier.isSubtype(type, THROWABLE)
+				&& !TypeUnifier.isSubtype(type, RUNTIME_EXCEPTION)
+				&& !TypeUnifier.isSubtype(type, ERROR);
 	}
 
 	private static boolean isHandled(CtElement location, CtTypeReference<?> exception) {
-		CtElement current = location;
-		while (current.isParentInitialized()) {
-			CtElement parent = current.getParent();
-			if (parent instanceof CtTry && isGuarded(current)) {
-				for (CtTypeReference<?> caught : caughtTypes((CtTry) parent)) {
-					if (isSubtype(exception, caught)) {
-						return true;
-					}
-				}
+		if (isCaughtWithin(location, null, exception)) {
+			return true;
+		}
+		CtElement boundary = location.getParent(CheckedExceptions::isBoundary);
+		return boundary instanceof CtExecutable && !(boundary instanceof CtLambda)
+				&& ((CtExecutable<?>) boundary).getThrownTypes().stream().anyMatch(declared -> isSubtype(exception, declared));
+	}
+
+	private static boolean hasSpecificHandler(List<CtElement> matched, CtTypeReference<?> exception) {
+		for (List<CtTypeReference<?>> caught : handlers(matched.get(0), null)) {
+			if (caught.stream().anyMatch(type -> isSubtype(type, exception))) {
+				return true;
 			}
-			if (parent instanceof CtLambda) {
+			if (caught.stream().anyMatch(type -> isSubtype(exception, type))) {
 				return false;
 			}
-			if (parent instanceof CtExecutable) {
-				for (CtTypeReference<?> declared : ((CtExecutable<?>) parent).getThrownTypes()) {
-					if (isSubtype(exception, declared)) {
-						return true;
-					}
-				}
-				return false;
-			}
-			if (parent instanceof CtType) {
-				return false;
-			}
-			current = parent;
 		}
 		return false;
 	}
 
-	private static boolean hasSpecificHandler(List<CtElement> matched, CtTypeReference<?> exception) {
-		CtElement current = matched.get(0);
-		while (current.isParentInitialized()) {
+	private static List<List<CtTypeReference<?>>> handlers(CtElement from, CtElement stop) {
+		List<List<CtTypeReference<?>>> result = new ArrayList<>();
+		CtElement current = from;
+		while (current != stop && current.isParentInitialized()) {
 			CtElement parent = current.getParent();
 			if (parent instanceof CtTry && isGuarded(current)) {
-				boolean handled = false;
-				for (CtTypeReference<?> caught : caughtTypes((CtTry) parent)) {
-					if (isSubtype(caught, exception)) {
-						return true;
-					}
-					handled |= isSubtype(exception, caught);
-				}
-				if (handled) {
-					return false;
-				}
+				result.add(caughtTypes((CtTry) parent));
 			}
-			if (parent instanceof CtLambda || parent instanceof CtExecutable || parent instanceof CtType) {
-				return false;
+			if (isBoundary(parent)) {
+				break;
 			}
 			current = parent;
 		}
-		return false;
+		return result;
+	}
+
+	private static boolean isBoundary(CtElement element) {
+		return element instanceof CtExecutable || element instanceof CtType;
 	}
 
 	private static boolean isGuarded(CtElement child) {
@@ -280,6 +260,6 @@ final class CheckedExceptions {
 	}
 
 	private static boolean isSubtype(CtTypeReference<?> type, CtTypeReference<?> supertype) {
-		return type != null && supertype != null && TypeUnifier.asSupertype(type, TypeUnifier.erasureName(supertype), 0) != null;
+		return type != null && supertype != null && TypeUnifier.isSubtype(type, TypeUnifier.erasureName(supertype));
 	}
 }

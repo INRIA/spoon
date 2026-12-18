@@ -34,11 +34,7 @@ final class TemplateCallExpansion {
 			if (expanded == null) {
 				continue;
 			}
-			if (call == result) {
-				result = expanded;
-			} else {
-				call.replace(expanded);
-			}
+			result = Template.replace(result, call, expanded);
 		}
 		return result;
 	}

@@ -6,34 +6,33 @@ import org.junit.jupiter.api.Test;
 
 import spoon.Launcher;
 import spoon.reflect.declaration.CtClass;
-import spoon.rewrite.Finding;
-import spoon.rewrite.RewriteRule;
-import spoon.rewrite.RewriteRules;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static spoon.rewrite.RewriteTestSupport.body;
+import static spoon.rewrite.RewriteTestSupport.STRING_IS_EMPTY;
 
 class RefasterFeaturesTest {
 
-	private static String body(CtClass<?> type, String method) {
-		return type.getMethodsByName(method).get(0).getBody().toString();
-	}
-
 	@Test
 	void placeholderTakesExpressionArgumentsAndBecomesLambdaBody() {
-		RewriteRule rule = RewriteRule.parse("import spoon.rewrite.*; import java.util.Optional;\n"
-				+ "abstract class OptionalMap<T, R> {\n"
-				+ "  @Placeholder abstract R map(T value);\n"
-				+ "  @BeforeTemplate R before(Optional<T> o) { return o.isPresent() ? map(o.get()) : null; }\n"
-				+ "  @AfterTemplate R after(Optional<T> o) { return o.map(v -> map(v)).orElse(null); }\n"
-				+ "}");
-		CtClass<?> target = Launcher.parseClass("class A {\n"
-				+ "  Integer f(java.util.Optional<String> s) { return s.isPresent() ? s.get().length() : null; }\n"
-				+ "  Integer g(java.util.Optional<String> s) { return s.isPresent() ? 1 : null; }\n"
-				+ "}");
+		RewriteRule rule = RewriteRule.parse("""
+				import spoon.rewrite.*;
+
+				import java.util.Optional;
+				abstract class OptionalMap<T, R> {
+				  @Placeholder abstract R map(T value);
+				  @BeforeTemplate R before(Optional<T> o) { return o.isPresent() ? map(o.get()) : null; }
+				  @AfterTemplate R after(Optional<T> o) { return o.map(v -> map(v)).orElse(null); }
+				}""");
+		CtClass<?> target = Launcher.parseClass("""
+				class A {
+				  Integer f(java.util.Optional<String> s) { return s.isPresent() ? s.get().length() : null; }
+				  Integer g(java.util.Optional<String> s) { return s.isPresent() ? 1 : null; }
+				}""");
 
 		rule.apply(target);
 
@@ -43,11 +42,13 @@ class RefasterFeaturesTest {
 
 	@Test
 	void repeatedHoleMatchesVarargs() {
-		RewriteRule rule = RewriteRule.parse("import spoon.rewrite.*;\n"
-				+ "class Formatted {\n"
-				+ "  @BeforeTemplate String before(String format, @Repeated Object args) { return String.format(format, args); }\n"
-				+ "  @AfterTemplate String after(String format, @Repeated Object args) { return format.formatted(args); }\n"
-				+ "}");
+		RewriteRule rule = RewriteRule.parse("""
+				import spoon.rewrite.*;
+
+				class Formatted {
+				  @BeforeTemplate String before(String format, @Repeated Object args) { return String.format(format, args); }
+				  @AfterTemplate String after(String format, @Repeated Object args) { return format.formatted(args); }
+				}""");
 		CtClass<?> target = Launcher.parseClass("class A { String f(int a, int b) { return String.format(\"%d %d\", a, b); } }");
 
 		rule.apply(target);
@@ -57,11 +58,13 @@ class RefasterFeaturesTest {
 
 	@Test
 	void conditionalMatchesWithNegatedConditionAndSwappedBranches() {
-		RewriteRule rule = RewriteRule.parse("import spoon.rewrite.*;\n"
-				+ "class RequireNonNullElse<T> {\n"
-				+ "  @BeforeTemplate T before(T value, T fallback) { return value != null ? value : fallback; }\n"
-				+ "  @AfterTemplate T after(T value, T fallback) { return java.util.Objects.requireNonNullElse(value, fallback); }\n"
-				+ "}");
+		RewriteRule rule = RewriteRule.parse("""
+				import spoon.rewrite.*;
+
+				class RequireNonNullElse<T> {
+				  @BeforeTemplate T before(T value, T fallback) { return value != null ? value : fallback; }
+				  @AfterTemplate T after(T value, T fallback) { return java.util.Objects.requireNonNullElse(value, fallback); }
+				}""");
 		CtClass<?> target = Launcher.parseClass("class A { String f(String s) { return s == null ? \"x\" : s; } }");
 
 		rule.apply(target);
@@ -71,11 +74,13 @@ class RefasterFeaturesTest {
 
 	@Test
 	void numericLiteralsMatchByValue() {
-		RewriteRule rule = RewriteRule.parse("import spoon.rewrite.*;\n"
-				+ "class BigDecimalZero {\n"
-				+ "  @BeforeTemplate java.math.BigDecimal before() { return java.math.BigDecimal.valueOf(0); }\n"
-				+ "  @AfterTemplate java.math.BigDecimal after() { return java.math.BigDecimal.ZERO; }\n"
-				+ "}");
+		RewriteRule rule = RewriteRule.parse("""
+				import spoon.rewrite.*;
+
+				class BigDecimalZero {
+				  @BeforeTemplate java.math.BigDecimal before() { return java.math.BigDecimal.valueOf(0); }
+				  @AfterTemplate java.math.BigDecimal after() { return java.math.BigDecimal.ZERO; }
+				}""");
 		CtClass<?> target = Launcher.parseClass("class A { Object f() { return java.math.BigDecimal.valueOf(0L); } }");
 
 		rule.apply(target);
@@ -85,11 +90,13 @@ class RefasterFeaturesTest {
 
 	@Test
 	void isInstanceBindsTheTestedType() {
-		RewriteRule rule = RewriteRule.parse("import spoon.rewrite.*;\n"
-				+ "class ClassIsInstance<T> {\n"
-				+ "  @BeforeTemplate boolean before(Object o) { return Templates.<T>isInstance(o); }\n"
-				+ "  @AfterTemplate boolean after(Object o) { return Templates.<T>clazz().isInstance(o); }\n"
-				+ "}");
+		RewriteRule rule = RewriteRule.parse("""
+				import spoon.rewrite.*;
+
+				class ClassIsInstance<T> {
+				  @BeforeTemplate boolean before(Object o) { return Templates.<T>isInstance(o); }
+				  @AfterTemplate boolean after(Object o) { return Templates.<T>clazz().isInstance(o); }
+				}""");
 		CtClass<?> target = Launcher.parseClass("class A { boolean f(Object x) { return x instanceof String; } }");
 
 		rule.apply(target);
@@ -99,17 +106,14 @@ class RefasterFeaturesTest {
 
 	@Test
 	void largestMatchPrefersTheEnclosingRule() {
-		RewriteRule isEmpty = RewriteRule.parse("import spoon.rewrite.*;\n"
-				+ "class IsEmpty {\n"
-				+ "  @BeforeTemplate boolean before(String s) { return s.length() == 0; }\n"
-				+ "  @AfterTemplate boolean after(String s) { return s.isEmpty(); }\n"
-				+ "}");
-		RewriteRule notEmpty = RewriteRule.parse("import spoon.rewrite.*;\n"
-				+ "class NotEmpty {\n"
-				+ "  @BeforeTemplate boolean before(String s) { return !(s.length() == 0); }\n"
-				+ "  @AfterTemplate boolean after(String s) { return s.length() > 0; }\n"
-				+ "}");
-		RewriteRules rules = RewriteRules.of(List.of(isEmpty, notEmpty));
+				RewriteRule notEmpty = RewriteRule.parse("""
+						import spoon.rewrite.*;
+
+						class NotEmpty {
+						  @BeforeTemplate boolean before(String s) { return !(s.length() == 0); }
+						  @AfterTemplate boolean after(String s) { return s.length() > 0; }
+						}""");
+		RewriteRules rules = RewriteRules.of(List.of(STRING_IS_EMPTY, notEmpty));
 		String code = "class A { boolean f(String x) { return !(x.length() == 0); } }";
 		CtClass<?> innermost = Launcher.parseClass(code);
 		CtClass<?> largest = Launcher.parseClass(code);
@@ -123,22 +127,20 @@ class RefasterFeaturesTest {
 
 	@Test
 	void analyzeReportsFindingsWithoutChangingTheModel() {
-		RewriteRule isEmpty = RewriteRule.parse("import spoon.rewrite.*;\n"
-				+ "class IsEmpty {\n"
-				+ "  @BeforeTemplate boolean before(String s) { return s.length() == 0; }\n"
-				+ "  @AfterTemplate boolean after(String s) { return s.isEmpty(); }\n"
-				+ "}");
-		RewriteRule selfEquals = RewriteRule.parse("import spoon.rewrite.*;\n"
-				+ "class SelfEquals {\n"
-				+ "  @BeforeTemplate boolean before(Object o) { return o.equals(o); }\n"
-				+ "}");
-		CtClass<?> target = Launcher.parseClass("class A {\n"
-				+ "  boolean f(String x) { return x.length() == 0; }\n"
-				+ "  boolean g(Object y) { return y.equals(y); }\n"
-				+ "}");
+				RewriteRule selfEquals = RewriteRule.parse("""
+						import spoon.rewrite.*;
+
+						class SelfEquals {
+						  @BeforeTemplate boolean before(Object o) { return o.equals(o); }
+						}""");
+		CtClass<?> target = Launcher.parseClass("""
+				class A {
+				  boolean f(String x) { return x.length() == 0; }
+				  boolean g(Object y) { return y.equals(y); }
+				}""");
 		String before = target.toString();
 
-		List<Finding> findings = RewriteRules.of(List.of(isEmpty, selfEquals)).analyze(target);
+		List<Finding> findings = RewriteRules.of(List.of(STRING_IS_EMPTY, selfEquals)).analyze(target);
 
 		assertEquals(before, target.toString());
 		assertEquals(2, findings.size());

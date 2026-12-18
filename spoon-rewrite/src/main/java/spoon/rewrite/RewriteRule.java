@@ -10,17 +10,16 @@ package spoon.rewrite;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
 import spoon.Launcher;
 import spoon.SpoonException;
 import spoon.reflect.code.CtExpression;
-import spoon.reflect.declaration.CtAnnotation;
 import spoon.reflect.declaration.CtElement;
 import spoon.reflect.declaration.CtMethod;
 import spoon.reflect.declaration.CtType;
+import spoon.reflect.declaration.CtTypeMember;
 import spoon.support.Experimental;
 
 /**
@@ -34,11 +33,6 @@ import spoon.support.Experimental;
  */
 @Experimental
 public final class RewriteRule {
-	private static final Set<String> BEFORE_ANNOTATIONS = Set.of(BeforeTemplate.class.getName());
-	private static final Set<String> AFTER_ANNOTATIONS = Set.of(AfterTemplate.class.getName());
-	private static final Set<String> NEGATION_ANNOTATIONS = Set.of(AlsoNegation.class.getName());
-	static final Set<String> REPEATED_ANNOTATIONS = Set.of(Repeated.class.getName());
-
 	static final class Branch {
 		final List<Template> before;
 		final Template after;
@@ -67,10 +61,10 @@ public final class RewriteRule {
 	public static RewriteRule of(CtType<?> templateType) {
 		List<CtMethod<?>> beforeMethods = new ArrayList<>();
 		List<CtMethod<?>> afterMethods = new ArrayList<>();
-		for (CtMethod<?> method : templateType.getMethods()) {
-			if (hasAnnotation(method, BEFORE_ANNOTATIONS)) {
+		for (CtMethod<?> method : methods(templateType)) {
+			if (Annotations.has(method, BeforeTemplate.class)) {
 				beforeMethods.add(method);
-			} else if (hasAnnotation(method, AFTER_ANNOTATIONS)) {
+			} else if (Annotations.has(method, AfterTemplate.class)) {
 				afterMethods.add(method);
 			}
 		}
@@ -84,12 +78,11 @@ public final class RewriteRule {
 				|| afterMethods.stream().anyMatch(m -> !Template.isExpressionTemplate(m));
 		List<Template> before = read(beforeMethods, statements);
 		before.forEach(Template::checkHolesAreBound);
-		before.sort((a, b) -> Integer.compare(position(a), position(b)));
 		Template after = afterMethods.isEmpty() ? null : read(afterMethods, statements).get(0);
 		checkConsistency(before, after);
 		List<Branch> branches = new ArrayList<>();
 		branches.add(new Branch(before, after));
-		if (after != null && hasAnnotation(after.getTemplateMethod(), NEGATION_ANNOTATIONS)) {
+		if (after != null && Annotations.has(after.getTemplateMethod(), AlsoNegation.class)) {
 			if (statements) {
 				throw new SpoonException("@AlsoNegation needs expression templates, " + templateType.getQualifiedName() + " has statements templates");
 			}
@@ -121,21 +114,17 @@ public final class RewriteRule {
 	}
 
 	static boolean declaresBeforeTemplate(CtType<?> type) {
-		return type.getMethods().stream().anyMatch(m -> hasAnnotation(m, BEFORE_ANNOTATIONS));
+		return methods(type).stream().anyMatch(m -> Annotations.has(m, BeforeTemplate.class));
 	}
 
-	static boolean hasAnnotation(CtElement element, Set<String> qualifiedNames) {
-		for (CtAnnotation<?> annotation : element.getAnnotations()) {
-			if (qualifiedNames.contains(annotation.getAnnotationType().getQualifiedName())) {
-				return true;
+	private static List<CtMethod<?>> methods(CtType<?> type) {
+		List<CtMethod<?>> result = new ArrayList<>();
+		for (CtTypeMember member : type.getTypeMembers()) {
+			if (member instanceof CtMethod) {
+				result.add((CtMethod<?>) member);
 			}
 		}
-		return false;
-	}
-
-	private static int position(Template template) {
-		CtMethod<?> method = template.getTemplateMethod();
-		return method.getPosition().isValidPosition() ? method.getPosition().getSourceStart() : 0;
+		return result;
 	}
 
 	private static void checkConsistency(List<Template> before, Template after) {
@@ -150,7 +139,7 @@ public final class RewriteRule {
 				continue;
 			}
 			for (Template template : before) {
-				Optional<Hole> declared = template.getHoles().stream().filter(h -> h.getName().equals(hole.getName())).findFirst();
+				Optional<Hole> declared = template.getHole(hole.getName());
 				if (declared.isEmpty()) {
 					throw new SpoonException("After template " + after + " uses hole '" + hole.getName() + "' which before template " + template + " does not declare");
 				}
@@ -195,11 +184,15 @@ public final class RewriteRule {
 	 * @return the before templates as declared, without the negations added by {@link AlsoNegation}
 	 */
 	public List<Template> getBeforeTemplates() {
-		return branches.get(0).before;
+		return declared().before;
 	}
 
 	public Optional<Template> getAfterTemplate() {
-		return Optional.ofNullable(branches.get(0).after);
+		return Optional.ofNullable(declared().after);
+	}
+
+	private Branch declared() {
+		return branches.get(0);
 	}
 
 	/**
@@ -230,7 +223,7 @@ public final class RewriteRule {
 	 * @throws SpoonException if the rule has no after template
 	 */
 	public List<Rewrite> apply(CtElement root) {
-		if (branches.get(0).after == null) {
+		if (!canRewrite()) {
 			throw new SpoonException("Rule " + getName() + " has no @AfterTemplate method, it can only find matches");
 		}
 		return new Rewriter(List.of(this)).apply(root);
@@ -264,7 +257,7 @@ public final class RewriteRule {
 	}
 
 	boolean canRewrite() {
-		return branches.get(0).after != null;
+		return declared().after != null;
 	}
 
 	List<Branch> getBranches() {

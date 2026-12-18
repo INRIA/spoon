@@ -7,6 +7,7 @@
  */
 package spoon.rewrite;
 
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -21,18 +22,24 @@ import spoon.support.Experimental;
  */
 @Experimental
 public final class Finding {
-	private final RewriteRule rule;
+	static final Comparator<Finding> SOURCE_ORDER = Comparator
+			.comparing((Finding finding) -> hasFile(finding.getPosition()) ? finding.getPosition().getFile().getPath() : "")
+			.thenComparingInt(finding -> hasFile(finding.getPosition()) ? finding.getPosition().getSourceStart() : -1);
+
 	private final Match match;
 	private final List<CtElement> replacement;
 
-	Finding(RewriteRule rule, Match match, List<CtElement> replacement) {
-		this.rule = rule;
+	Finding(Match match, List<CtElement> replacement) {
 		this.match = match;
 		this.replacement = replacement == null ? null : List.copyOf(replacement);
 	}
 
+	private static boolean hasFile(SourcePosition position) {
+		return position.isValidPosition() && position.getFile() != null;
+	}
+
 	public RewriteRule getRule() {
-		return rule;
+		return match.getRule().orElseThrow();
 	}
 
 	public Match getMatch() {
@@ -57,7 +64,7 @@ public final class Finding {
 	 * @return the first sentence of the rule's documentation, or the rule name
 	 */
 	public String getMessage() {
-		return rule.getDescription().orElse(rule.getName());
+		return getRule().getDescription().orElse(getRule().getName());
 	}
 
 	/**
@@ -77,8 +84,8 @@ public final class Finding {
 	@Override
 	public String toString() {
 		SourcePosition position = getPosition();
-		String location = position.isValidPosition() && position.getFile() != null ? position.getFile().getName() + ":" + position.getLine() + ": " : "";
+		String location = hasFile(position) ? position.getFile().getName() + ":" + position.getLine() + ": " : "";
 		String code = getMatchedElements().stream().map(CtElement::toString).collect(Collectors.joining("\n"));
-		return location + "[" + rule.getName() + "] " + getMessage() + ": " + code + getReplacementText().map(text -> " -> " + text).orElse("");
+		return location + "[" + getRule().getName() + "] " + getMessage() + ": " + code + getReplacementText().map(text -> " -> " + text).orElse("");
 	}
 }

@@ -8,6 +8,7 @@
 package spoon.rewrite;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -22,7 +23,6 @@ import spoon.reflect.code.CtAbstractInvocation;
 import spoon.reflect.code.CtExpression;
 import spoon.reflect.code.CtStatement;
 import spoon.reflect.code.CtStatementList;
-import spoon.reflect.cu.SourcePosition;
 import spoon.reflect.declaration.CtElement;
 import spoon.reflect.declaration.CtExecutable;
 import spoon.reflect.declaration.CtType;
@@ -36,18 +36,18 @@ import spoon.reflect.visitor.filter.TypeFilter;
 final class Rewriter {
 	private static final class Candidate {
 		private final RewriteRule rule;
-		private final RewriteRule.Branch branch;
+		private final Template after;
 		private final List<Template> before;
 
-		Candidate(RewriteRule rule, RewriteRule.Branch branch, List<Template> before) {
+		Candidate(RewriteRule rule, Template after, List<Template> before) {
 			this.rule = rule;
-			this.branch = branch;
+			this.after = after;
 			this.before = before;
 		}
 	}
 
 	private final List<RewriteRule> rules;
-	private final Set<CtType<?>> templateTypes = new HashSet<>();
+	private final Set<CtType<?>> templateTypes = Collections.newSetFromMap(new IdentityHashMap<>());
 
 	Rewriter(List<RewriteRule> rules) {
 		this.rules = rules;
@@ -68,25 +68,22 @@ final class Rewriter {
 		List<Finding> findings = new ArrayList<>();
 		Set<CtElement> found = Collections.newSetFromMap(new IdentityHashMap<>());
 		for (Planned chosen : largest(collect(root))) {
-			findings.add(new Finding(chosen.match.getRule().orElseThrow(), chosen.match, chosen.preview));
+			findings.add(new Finding(chosen.match, chosen.preview));
 			found.addAll(chosen.match.getMatchedElements());
 		}
-		for (Match match : findMatches(root)) {
-			RewriteRule rule = match.getRule().orElseThrow();
-			if (!rule.canRewrite() && found.add(match.getMatchedElements().get(0))) {
-				findings.add(new Finding(rule, match, null));
+		List<RewriteRule> checkOnly = new ArrayList<>();
+		for (RewriteRule rule : rules) {
+			if (!rule.canRewrite()) {
+				checkOnly.add(rule);
 			}
 		}
-		findings.sort(Comparator.comparing((Finding finding) -> fileOf(finding.getPosition())).thenComparingInt(finding -> startOf(finding.getPosition())));
+		for (Match match : findMatches(root, checkOnly)) {
+			if (found.add(match.getMatchedElements().get(0))) {
+				findings.add(new Finding(match, null));
+			}
+		}
+		findings.sort(Finding.SOURCE_ORDER);
 		return findings;
-	}
-
-	private static String fileOf(SourcePosition position) {
-		return position.isValidPosition() && position.getFile() != null ? position.getFile().getPath() : "";
-	}
-
-	private static int startOf(SourcePosition position) {
-		return position.isValidPosition() && position.getFile() != null ? position.getSourceStart() : -1;
 	}
 
 	private List<Rewrite> apply(List<Planned> planned) {
@@ -133,7 +130,7 @@ final class Rewriter {
 
 	private static boolean isIndependent(Match match, List<CtElement> applied) {
 		List<CtElement> values = match.getBindings().getValueElements();
-		List<CtElement> placeholders = match.getBindings().getPlaceholderExpressions();
+		List<CtElement> placeholders = match.getBindings().getPlaceholderElements();
 		for (CtElement earlier : applied) {
 			for (CtElement matched : match.getMatchedElements()) {
 				if (earlier == matched || matched.hasParent(earlier)) {
@@ -149,7 +146,7 @@ final class Rewriter {
 		return true;
 	}
 
-	private static boolean isInsideAny(CtElement element, List<CtElement> containers) {
+	static boolean isInsideAny(CtElement element, Collection<? extends CtElement> containers) {
 		for (CtElement container : containers) {
 			if (element == container || element.hasParent(container)) {
 				return true;
@@ -162,19 +159,15 @@ final class Rewriter {
 		private final Match match;
 		private final Template after;
 		private final List<CtElement> preview;
+		private final int size;
+		private final int replacementSize;
 
 		Planned(Match match, Template after, List<CtElement> preview) {
 			this.match = match;
 			this.after = after;
 			this.preview = preview;
-		}
-
-		int size() {
-			return count(match.getMatchedElements());
-		}
-
-		int replacementSize() {
-			return count(preview);
+			this.size = count(match.getMatchedElements());
+			this.replacementSize = count(preview);
 		}
 
 		private static int count(List<CtElement> elements) {
@@ -196,30 +189,26 @@ final class Rewriter {
 		if (active.isEmpty() || templateTypes.contains(element)) {
 			return;
 		}
-		List<Candidate> scoped = element instanceof CtType ? candidates(element) : active;
-		if (scoped.isEmpty()) {
-			return;
-		}
 		for (CtElement child : element.getDirectChildren()) {
 			if (!(child instanceof CtReference)) {
-				collect(child, scoped, planned);
+				collect(child, child instanceof CtType ? candidates(child) : active, planned);
 			}
 		}
 		if (element instanceof CtStatementList) {
 			List<CtStatement> statements = ((CtStatementList) element).getStatements();
 			for (int index = 0; index < statements.size(); index++) {
 				List<CtStatement> rest = statements.subList(index, statements.size());
-				plan(scoped, Template.Kind.STATEMENTS, template -> template.matchPrefix(rest), planned);
+				plan(active, Template.Kind.STATEMENTS, template -> template.matchPrefix(rest), planned);
 			}
 		}
 		if (element instanceof CtExpression && element.isParentInitialized()) {
-			plan(scoped, Template.Kind.EXPRESSION, template -> template.match(List.of(element)), planned);
+			plan(active, Template.Kind.EXPRESSION, template -> template.match(List.of(element)), planned);
 		}
 	}
 
 	private static void plan(List<Candidate> candidates, Template.Kind kind, Function<Template, Optional<Match>> matcher, List<Planned> planned) {
 		for (Candidate candidate : candidates) {
-			Template after = candidate.branch.after;
+			Template after = candidate.after;
 			if (after.getKind() != kind) {
 				continue;
 			}
@@ -236,7 +225,7 @@ final class Rewriter {
 
 	private static List<Planned> largest(List<Planned> planned) {
 		List<Planned> sorted = new ArrayList<>(planned);
-		sorted.sort(Comparator.comparingInt(Planned::size).reversed().thenComparingInt(Planned::replacementSize));
+		sorted.sort(Comparator.comparingInt((Planned candidate) -> candidate.size).reversed().thenComparingInt(candidate -> candidate.replacementSize));
 		Set<CtElement> covered = Collections.newSetFromMap(new IdentityHashMap<>());
 		List<Planned> selected = new ArrayList<>();
 		for (Planned candidate : sorted) {
@@ -300,28 +289,19 @@ final class Rewriter {
 	}
 
 	List<Match> findMatches(CtElement root) {
+		return findMatches(root, rules);
+	}
+
+	private List<Match> findMatches(CtElement root, List<RewriteRule> selected) {
 		List<Match> result = new ArrayList<>();
-		for (RewriteRule rule : rules) {
-			for (RewriteRule.Branch branch : rule.getBranches()) {
-				for (Template template : branch.before) {
-					for (Match match : template.findMatches(root)) {
-						if (!isInsideTemplateType(match.getMatchedElements().get(0))) {
-							result.add(match.withRule(rule));
-						}
-					}
+		for (RewriteRule rule : selected) {
+			for (Match match : rule.findMatches(root)) {
+				if (!isInsideAny(match.getMatchedElements().get(0), templateTypes)) {
+					result.add(match);
 				}
 			}
 		}
 		return result;
-	}
-
-	private boolean isInsideTemplateType(CtElement element) {
-		for (CtType<?> type : templateTypes) {
-			if (element == type || element.hasParent(type)) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	private List<Candidate> candidates(CtElement scope) {
@@ -345,7 +325,7 @@ final class Rewriter {
 					}
 				}
 				if (!before.isEmpty()) {
-					result.add(new Candidate(rule, branch, before));
+					result.add(new Candidate(rule, branch.after, before));
 				}
 			}
 		}

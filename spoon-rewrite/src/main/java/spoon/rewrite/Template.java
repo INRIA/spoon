@@ -27,11 +27,9 @@ import spoon.metamodel.MetamodelProperty;
 import spoon.reflect.code.CtAbstractInvocation;
 import spoon.reflect.code.CtBlock;
 import spoon.reflect.code.CtExpression;
-import spoon.reflect.code.CtLiteral;
 import spoon.reflect.declaration.CtAnnotation;
 import spoon.reflect.code.CtInvocation;
 import spoon.reflect.code.CtUnaryOperator;
-import spoon.reflect.code.UnaryOperatorKind;
 import spoon.reflect.code.CtReturn;
 import spoon.reflect.code.CtStatement;
 import spoon.reflect.code.CtStatementList;
@@ -52,6 +50,7 @@ import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.reference.CtVariableReference;
 import spoon.reflect.visitor.filter.TypeFilter;
 import spoon.support.Experimental;
+import spoon.support.visitor.equals.CloneHelper;
 
 /**
  * One side of a {@link RewriteRule}: an expression or a sequence of statements with holes.
@@ -81,44 +80,18 @@ public final class Template {
 	private final Kind kind;
 	private final List<CtElement> pattern;
 	private final Map<String, Hole> holes;
-	private final Map<CtElement, Hole> occurrences;
-	private final Set<CtVariable<?>> localDeclarations;
-	private final Map<CtVariableReference<?>, CtVariable<?>> localReferences;
-	private final Set<CtTypeParameter> typeVariables;
-	private final Set<CtTypeParameterReference> typeVariableReferences;
 	private final Map<String, List<Predicate<? super CtExpression<?>>>> conditions;
-	private final Map<CtInvocation<?>, PlaceholderMethod> placeholderCalls;
-	private final TypeUnifier unifier;
-	private final Map<CtElement, List<Hole>> groups;
-	private final Set<CtElement> groupOccurrences;
+	private final PatternIndex index;
 	private final ElementMatcher matcher;
 
-	private final PatternIndex index;
-
-	private Template(CtMethod<?> method, Kind kind, List<CtElement> pattern, Map<String, Hole> holes, Set<CtTypeParameter> typeVariables,
+	private Template(CtMethod<?> method, Kind kind, List<CtElement> pattern, Map<String, Hole> holes,
 			Map<String, List<Predicate<? super CtExpression<?>>>> conditions, PatternIndex index) {
 		this.method = method;
 		this.kind = kind;
 		this.pattern = pattern;
 		this.holes = holes;
-		this.typeVariables = typeVariables;
 		this.conditions = conditions;
 		this.index = index;
-		this.occurrences = index.occurrences;
-		this.localDeclarations = index.localDeclarations;
-		this.localReferences = index.localReferences;
-		this.placeholderCalls = index.placeholderCalls;
-		this.groups = index.groups;
-		this.groupOccurrences = index.groupOccurrences;
-		this.unifier = index.unifier;
-		this.typeVariableReferences = Collections.newSetFromMap(new IdentityHashMap<>());
-		for (CtElement element : pattern) {
-			for (CtTypeParameterReference reference : element.getElements(new TypeFilter<>(CtTypeParameterReference.class))) {
-				if (unifier.isTypeVariable(reference)) {
-					typeVariableReferences.add(reference);
-				}
-			}
-		}
 		this.matcher = new ElementMatcher(index, conditions);
 	}
 
@@ -174,27 +147,22 @@ public final class Template {
 	}
 
 	private static boolean matchesSwappedBranches(CtMethod<?> method) {
-		for (CtAnnotation<?> annotation : method.getAnnotations()) {
-			if (BeforeTemplate.class.getName().equals(annotation.getAnnotationType().getQualifiedName())) {
-				CtExpression<?> value = annotation.getValues().get("matchSwappedBranches");
-				return !(value instanceof CtLiteral) || !Boolean.FALSE.equals(((CtLiteral<?>) value).getValue());
-			}
-		}
-		return true;
+		CtAnnotation<?> before = Annotations.find(method, BeforeTemplate.class);
+		return before == null || Annotations.flag(before, "matchSwappedBranches", true);
 	}
 
 	Map<CtInvocation<?>, PlaceholderMethod> getPlaceholderCalls() {
-		return placeholderCalls;
+		return index.placeholderCalls();
 	}
 
 	void checkHolesAreBound() {
 		for (Hole hole : holes.values()) {
 			boolean used = false;
 			boolean bound = false;
-			for (Map.Entry<CtElement, Hole> occurrence : occurrences.entrySet()) {
+			for (Map.Entry<CtElement, Hole> occurrence : index.occurrences().entrySet()) {
 				if (occurrence.getValue().getName().equals(hole.getName())) {
 					used = true;
-					bound |= placeholderCalls.keySet().stream().noneMatch(call -> occurrence.getKey().hasParent(call));
+					bound |= index.placeholderCalls().keySet().stream().noneMatch(call -> occurrence.getKey().hasParent(call));
 				}
 			}
 			if (used && !bound) {
@@ -278,8 +246,8 @@ public final class Template {
 		CtBlock<?> body = templateMethod.getBody();
 		Map<String, Hole> holes = new LinkedHashMap<>();
 		for (CtParameter<?> parameter : templateMethod.getParameters()) {
-			boolean repeated = RewriteRule.hasAnnotation(parameter, RewriteRule.REPEATED_ANNOTATIONS);
-			holes.put(parameter.getSimpleName(), new Hole(parameter.getSimpleName(), parameter.getType(), repeated));
+			boolean repeated = Annotations.has(parameter, Repeated.class);
+			holes.put(parameter.getSimpleName(), new Hole(parameter.getSimpleName(), parameter.getType(), repeated, false));
 		}
 		Map<CtElement, Hole> occurrences = new IdentityHashMap<>();
 		for (CtVariableAccess<?> access : body.getElements(new TypeFilter<>(CtVariableAccess.class))) {
@@ -297,8 +265,8 @@ public final class Template {
 				occurrences.put(access.getParent(), varargs);
 				continue;
 			}
-			if (hole.isRepeated()) {
-				checkRepeatedOccurrence(templateMethod, hole, access);
+			if (hole.isRepeated() && !access.getTypeCasts().isEmpty()) {
+				throw new SpoonException("Repeated hole '" + hole.getName() + "' is cast in template method " + describe(templateMethod) + ", which is not supported");
 			}
 			occurrences.put(access, hole);
 		}
@@ -327,9 +295,32 @@ public final class Template {
 		Map<CtElement, List<Hole>> groups = new IdentityHashMap<>();
 		Set<CtElement> groupOccurrences = Collections.newSetFromMap(new IdentityHashMap<>());
 		collectGroups(templateMethod, pattern, occurrences, groups, groupOccurrences);
-		PatternIndex index = new PatternIndex(occurrences, localDeclarations, localReferences, placeholderCalls, groups, groupOccurrences,
-				new TypeUnifier(typeVariables), matchesSwappedBranches(templateMethod));
-		return new Template(templateMethod, kind, pattern, Collections.unmodifiableMap(holes), typeVariables, Collections.unmodifiableMap(conditions), index);
+		TypeUnifier unifier = new TypeUnifier(typeVariables);
+		PatternIndex index = new PatternIndex(occurrences, localDeclarations, localReferences, placeholderCalls, ancestors(placeholderCalls.keySet()),
+				groups, groupOccurrences, typeVariableReferences(pattern, unifier), unifier, matchesSwappedBranches(templateMethod));
+		return new Template(templateMethod, kind, pattern, Collections.unmodifiableMap(holes), Collections.unmodifiableMap(conditions), index);
+	}
+
+	private static Set<CtElement> ancestors(Set<? extends CtElement> elements) {
+		Set<CtElement> result = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (CtElement element : elements) {
+			for (CtElement current = element; current != null; current = current.isParentInitialized() ? current.getParent() : null) {
+				result.add(current);
+			}
+		}
+		return result;
+	}
+
+	private static Set<CtTypeParameterReference> typeVariableReferences(List<CtElement> pattern, TypeUnifier unifier) {
+		Set<CtTypeParameterReference> result = Collections.newSetFromMap(new IdentityHashMap<>());
+		for (CtElement element : pattern) {
+			for (CtTypeParameterReference reference : element.getElements(new TypeFilter<>(CtTypeParameterReference.class))) {
+				if (unifier.isTypeVariable(reference)) {
+					result.add(reference);
+				}
+			}
+		}
+		return result;
 	}
 
 	private static Map<CtInvocation<?>, PlaceholderMethod> placeholderCalls(CtMethod<?> templateMethod, CtBlock<?> body) {
@@ -376,12 +367,12 @@ public final class Template {
 		List<Predicate<? super CtExpression<?>>> holeConditions = new ArrayList<>(copy.getOrDefault(name, List.of()));
 		holeConditions.add(condition);
 		copy.put(name, List.copyOf(holeConditions));
-		return new Template(method, kind, pattern, holes, typeVariables, Collections.unmodifiableMap(copy), index);
+		return new Template(method, kind, pattern, holes, Collections.unmodifiableMap(copy), index);
 	}
 
 	Set<String> getDeclaredLocalNames() {
 		Set<String> names = new HashSet<>();
-		for (CtVariable<?> declaration : localDeclarations) {
+		for (CtVariable<?> declaration : index.localDeclarations()) {
 			names.add(declaration.getSimpleName());
 		}
 		return names;
@@ -410,19 +401,7 @@ public final class Template {
 		CtExpression<?> returned = returnStatement.getReturnedExpression();
 		returned.setParent(null);
 		returnStatement.setReturnedExpression((CtExpression) Negation.negate(returned));
-		return of(copy).where(conditions);
-	}
-
-	private Template where(Map<String, List<Predicate<? super CtExpression<?>>>> additional) {
-		Template result = this;
-		for (Map.Entry<String, List<Predicate<? super CtExpression<?>>>> entry : additional.entrySet()) {
-			for (Predicate<? super CtExpression<?>> condition : entry.getValue()) {
-				if (!HoleConditions.isAnnotationCondition(condition)) {
-					result = result.where(entry.getKey(), condition);
-				}
-			}
-		}
-		return result;
+		return of(copy);
 	}
 
 	Set<String> getRequiredExecutableNames() {
@@ -434,10 +413,10 @@ public final class Template {
 	}
 
 	private void collectRequiredExecutableNames(CtElement element, Set<String> names) {
-		if (ElementMatcher.isAnyOf(element) || placeholderCalls.containsKey(element) || TemplateCalls.is(element, "clazz")) {
+		if (ElementMatcher.isAnyOf(element) || index.placeholderCalls().containsKey(element)) {
 			return;
 		}
-		if (element instanceof CtAbstractInvocation && !TemplateCalls.isAny(element)) {
+		if (element instanceof CtAbstractInvocation && !TemplateCalls.isTemplatesCall(element)) {
 			CtExecutableReference<?> executable = ((CtAbstractInvocation<?>) element).getExecutable();
 			if (executable != null) {
 				names.add(executable.getSimpleName());
@@ -445,12 +424,6 @@ public final class Template {
 		}
 		for (CtElement child : element.getDirectChildren()) {
 			collectRequiredExecutableNames(child, names);
-		}
-	}
-
-	private static void checkRepeatedOccurrence(CtMethod<?> templateMethod, Hole hole, CtVariableAccess<?> access) {
-		if (!access.getTypeCasts().isEmpty()) {
-			throw new SpoonException("Repeated hole '" + hole.getName() + "' is cast in template method " + describe(templateMethod) + ", which is not supported");
 		}
 	}
 
@@ -462,7 +435,7 @@ public final class Template {
 	 * @return the template
 	 */
 	public static Template parseExpression(String code, Map<String, String> holeTypes) {
-		return parse("Object", "return " + code + ";", holeTypes);
+		return parse("Object", "return " + code + ";", holeTypes, Kind.EXPRESSION);
 	}
 
 	/**
@@ -473,12 +446,12 @@ public final class Template {
 	 * @return the template
 	 */
 	public static Template parseStatements(String code, Map<String, String> holeTypes) {
-		return parse("void", code, holeTypes);
+		return parse("void", code, holeTypes, Kind.STATEMENTS);
 	}
 
-	private static Template parse(String returnType, String body, Map<String, String> holeTypes) {
+	private static Template parse(String returnType, String body, Map<String, String> holeTypes, Kind kind) {
 		CtMethod<?> method = parseMethod(returnType, body, holeTypes);
-		return "void".equals(returnType) ? ofStatements(method) : of(method);
+		return kind == Kind.STATEMENTS ? ofStatements(method) : of(method);
 	}
 
 	private static CtMethod<?> parseMethod(String returnType, String body, Map<String, String> holeTypes) {
@@ -529,12 +502,12 @@ public final class Template {
 		return method;
 	}
 
-	List<CtElement> getPattern() {
-		return pattern;
+	Optional<Hole> getHole(String name) {
+		return Optional.ofNullable(holes.get(name));
 	}
 
 	boolean usesHole(String name) {
-		return occurrences.values().stream().anyMatch(hole -> hole.getName().equals(name));
+		return index.occurrences().values().stream().anyMatch(hole -> hole.getName().equals(name));
 	}
 
 	/**
@@ -566,14 +539,14 @@ public final class Template {
 			return Optional.empty();
 		}
 		Bindings bindings = matcher.matchList(pattern, candidates, Bindings.empty());
-		if (bindings != null && kind == Kind.EXPRESSION && method.getType() != null && candidates.get(0) instanceof CtExpression && hasUnboundTypeVariable(method.getType(), bindings)) {
-			CtTypeReference<?> actual = Hole.staticType((CtExpression<?>) candidates.get(0));
-			Bindings typed = actual == null ? null : unifier.accept(method.getType(), actual, bindings);
+		if (bindings != null && kind == Kind.EXPRESSION && method.getType() != null && hasUnboundTypeVariable(method.getType(), bindings)) {
+			CtTypeReference<?> actual = Expressions.staticType((CtExpression<?>) candidates.get(0));
+			Bindings typed = actual == null ? null : index.unifier().accept(method.getType(), actual, bindings);
 			if (typed != null) {
 				bindings = typed;
 			}
 		}
-		if (bindings == null || !unifier.boundsHold(bindings)) {
+		if (bindings == null || !index.unifier().boundsHold(bindings)) {
 			return Optional.empty();
 		}
 		return Optional.of(new Match(this, new ArrayList<>(candidates), bindings));
@@ -654,7 +627,7 @@ public final class Template {
 	 * @throws SpoonException if a used hole has no value
 	 */
 	public List<CtElement> generate(Factory factory, Bindings bindings) {
-		for (Hole hole : occurrences.values()) {
+		for (Hole hole : index.occurrences().values()) {
 			if (!bindings.contains(hole.getName())) {
 				throw new SpoonException("Template " + describe(method) + " needs a value for hole '" + hole.getName() + "'");
 			}
@@ -667,9 +640,8 @@ public final class Template {
 	}
 
 	private List<CtElement> generate(CtElement element, Factory factory, Bindings bindings) {
-		CtElement copy = element.clone();
 		Map<CtElement, CtElement> copies = new IdentityHashMap<>();
-		pairCopies(element, copy, copies);
+		CtElement copy = cloneWithPairs(element, copies);
 		for (CtElement generated : copy.getElements(new TypeFilter<>(CtElement.class))) {
 			generated.setFactory(factory);
 			generated.setPosition(SourcePosition.NOPOSITION);
@@ -678,8 +650,8 @@ public final class Template {
 		substituteTypeVariables(copies, bindings);
 		expandGroups(copies, bindings);
 		CtElement result = copy;
-		for (Map.Entry<CtElement, Hole> occurrence : occurrences.entrySet()) {
-			if (groupOccurrences.contains(occurrence.getKey())) {
+		for (Map.Entry<CtElement, Hole> occurrence : index.occurrences().entrySet()) {
+			if (index.groupOccurrences().contains(occurrence.getKey())) {
 				continue;
 			}
 			if (copies.get(occurrence.getKey()) == copy && occurrence.getValue().isRepeated()) {
@@ -696,11 +668,7 @@ public final class Template {
 			}
 			CtElement value = bindings.get(hole.getName()).clone();
 			copyCasts(placeholder, value);
-			if (placeholder == copy) {
-				result = value;
-			} else {
-				placeholder.replace(value);
-			}
+			result = replace(result, placeholder, value);
 		}
 		List<CtElement> generated = new ArrayList<>();
 		for (CtElement instance : instantiatePlaceholders(copies, result, bindings)) {
@@ -710,7 +678,7 @@ public final class Template {
 	}
 
 	private void expandGroups(Map<CtElement, CtElement> copies, Bindings bindings) {
-		for (Map.Entry<CtElement, List<Hole>> group : groups.entrySet()) {
+		for (Map.Entry<CtElement, List<Hole>> group : index.groups().entrySet()) {
 			CtElement groupCopy = copies.get(group.getKey());
 			if (groupCopy == null || group.getValue().isEmpty()) {
 				continue;
@@ -723,10 +691,9 @@ public final class Template {
 			}
 			List<CtElement> instances = new ArrayList<>(count);
 			for (int i = 0; i < count; i++) {
-				CtElement instance = groupCopy.clone();
 				Map<CtElement, CtElement> pairs = new IdentityHashMap<>();
-				pairCopies(groupCopy, instance, pairs);
-				for (Map.Entry<CtElement, Hole> occurrence : occurrences.entrySet()) {
+				CtElement instance = cloneWithPairs(groupCopy, pairs);
+				for (Map.Entry<CtElement, Hole> occurrence : index.occurrences().entrySet()) {
 					if (!occurrence.getKey().hasParent(group.getKey())) {
 						continue;
 					}
@@ -742,28 +709,24 @@ public final class Template {
 				renameGroupLocals(group.getKey(), copies, pairs, bindings, count, i);
 				instances.add(instance);
 			}
-			if (instances.isEmpty()) {
-				groupCopy.delete();
-			} else {
-				groupCopy.replace(instances);
-			}
+			replaceWithAll(groupCopy, instances);
 		}
 	}
 
-	private void renameGroupLocals(CtElement group, Map<CtElement, CtElement> copies, Map<CtElement, CtElement> pairs, Bindings bindings, int count, int index) {
-		for (CtVariable<?> local : localDeclarations) {
+	private void renameGroupLocals(CtElement group, Map<CtElement, CtElement> copies, Map<CtElement, CtElement> pairs, Bindings bindings, int count, int position) {
+		for (CtVariable<?> local : index.localDeclarations()) {
 			List<String> names = bindings.getLocalNames(local.getSimpleName());
 			if (names.size() != count || !local.hasParent(group)) {
 				continue;
 			}
 			CtElement declaration = pairs.get(copies.get(local));
 			if (declaration instanceof CtVariable) {
-				((CtVariable<?>) declaration).setSimpleName(names.get(index));
+				((CtVariable<?>) declaration).setSimpleName(names.get(position));
 			}
-			for (Map.Entry<CtVariableReference<?>, CtVariable<?>> reference : localReferences.entrySet()) {
+			for (Map.Entry<CtVariableReference<?>, CtVariable<?>> reference : index.localReferences().entrySet()) {
 				CtElement copy = pairs.get(copies.get(reference.getKey()));
 				if (reference.getValue() == local && copy instanceof CtVariableReference) {
-					((CtVariableReference<?>) copy).setSimpleName(names.get(index));
+					((CtVariableReference<?>) copy).setSimpleName(names.get(position));
 				}
 			}
 		}
@@ -774,85 +737,60 @@ public final class Template {
 		List<CtUnaryOperator<?>> operators = root.getElements(new TypeFilter<>(CtUnaryOperator.class));
 		for (int i = operators.size() - 1; i >= 0; i--) {
 			CtUnaryOperator<?> outer = operators.get(i);
-			if (outer.getKind() == UnaryOperatorKind.NOT && outer.getTypeCasts().isEmpty() && outer.getOperand() instanceof CtUnaryOperator
-					&& ((CtUnaryOperator<?>) outer.getOperand()).getKind() == UnaryOperatorKind.NOT && outer.getOperand().getTypeCasts().isEmpty()) {
-				CtExpression<?> inner = ((CtUnaryOperator<?>) outer.getOperand()).getOperand().clone();
-				if (outer == result) {
-					result = inner;
-				} else {
-					outer.replace(inner);
-				}
+			if (Negation.isNot(outer) && Negation.isNot(outer.getOperand())) {
+				result = replace(result, outer, ((CtUnaryOperator<?>) outer.getOperand()).getOperand().clone());
 			}
 		}
 		return result;
 	}
 
 	private List<CtElement> instantiatePlaceholders(Map<CtElement, CtElement> copies, CtElement root, Bindings bindings) {
-		List<CtInvocation<?>> calls = new ArrayList<>();
-		for (CtInvocation<?> call : placeholderCalls.keySet()) {
-			CtElement copy = copies.get(call);
+		Map<CtInvocation<?>, PlaceholderMethod> calls = new IdentityHashMap<>();
+		for (Map.Entry<CtInvocation<?>, PlaceholderMethod> call : index.placeholderCalls().entrySet()) {
+			CtElement copy = copies.get(call.getKey());
 			if (copy != null) {
-				calls.add((CtInvocation<?>) copy);
+				calls.put((CtInvocation<?>) copy, call.getValue());
 			}
 		}
-		calls.sort((a, b) -> Integer.compare(depth(b), depth(a)));
+		List<CtInvocation<?>> deepestFirst = new ArrayList<>(calls.keySet());
+		deepestFirst.sort((a, b) -> Integer.compare(depth(b), depth(a)));
 		CtElement result = root;
-		for (CtInvocation<?> call : calls) {
-			PlaceholderMethod placeholder = placeholderCalls.get(originalOf(copies, call));
+		for (CtInvocation<?> call : deepestFirst) {
+			PlaceholderMethod placeholder = calls.get(call);
 			Bindings.PlaceholderValue value = bindings.getPlaceholder(placeholder.getName());
 			if (value == null) {
 				throw new SpoonException("Template " + describe(method) + " needs a value for placeholder " + placeholder.getName());
 			}
-			if (value.statements != null) {
-				List<CtStatement> instances = new ArrayList<>();
-				for (CtElement statement : value.statements) {
-					instances.add((CtStatement) instantiate(statement, value.arguments, call.getArguments()));
+			if (value.isStatements()) {
+				List<CtElement> instances = new ArrayList<>();
+				for (CtElement statement : value.statements()) {
+					instances.add(instantiate(statement, value.arguments(), call.getArguments()));
 				}
 				if (call == result) {
-					return new ArrayList<>(instances);
-				} else if (instances.isEmpty()) {
-					call.delete();
-				} else {
-					call.replace(instances);
+					return instances;
 				}
+				replaceWithAll(call, instances);
 				continue;
 			}
-			CtExpression<?> instance = (CtExpression<?>) instantiate(value.expression, value.arguments, call.getArguments());
+			CtExpression<?> instance = (CtExpression<?>) instantiate(value.expression(), value.arguments(), call.getArguments());
 			copyCasts(call, instance);
 			CtElement replaced = call;
-			if (call != result && isNegation(call.getParent()) && Negation.isSimplyNegatable(instance)) {
+			if (call != result && Negation.isNot(call.getParent()) && Negation.isSimplyNegatable(instance)) {
 				replaced = call.getParent();
 				instance = Negation.negate(instance);
 			}
-			if (replaced == result) {
-				result = instance;
-			} else {
-				replaced.replace(instance);
-			}
+			result = replace(result, replaced, instance);
 		}
 		return List.of(result);
 	}
 
 	private boolean hasUnboundTypeVariable(CtTypeReference<?> type, Bindings bindings) {
 		for (CtTypeReference<?> reference : type.getElements(new TypeFilter<>(CtTypeReference.class))) {
-			if (unifier.isTypeVariable(reference) && !bindings.getType(reference.getSimpleName()).isPresent()) {
+			if (index.unifier().isTypeVariable(reference) && !bindings.getType(reference.getSimpleName()).isPresent()) {
 				return true;
 			}
 		}
-		return unifier.isTypeVariable(type) && !bindings.getType(type.getSimpleName()).isPresent();
-	}
-
-	private static boolean isNegation(CtElement element) {
-		return element instanceof CtUnaryOperator && ((CtUnaryOperator<?>) element).getKind() == UnaryOperatorKind.NOT && ((CtUnaryOperator<?>) element).getTypeCasts().isEmpty();
-	}
-
-	private static CtElement originalOf(Map<CtElement, CtElement> copies, CtElement copy) {
-		for (Map.Entry<CtElement, CtElement> entry : copies.entrySet()) {
-			if (entry.getValue() == copy) {
-				return entry.getKey();
-			}
-		}
-		return null;
+		return index.unifier().isTypeVariable(type) && !bindings.getType(type.getSimpleName()).isPresent();
 	}
 
 	private static int depth(CtElement element) {
@@ -865,20 +803,15 @@ public final class Template {
 		return depth;
 	}
 
-	@SuppressWarnings("unchecked")
-	private static CtElement instantiate(CtElement original, List<Object> uses, List<CtExpression<?>> arguments) {
-		CtElement clone = original.clone();
+	private static CtElement instantiate(CtElement original, List<List<CtElement>> uses, List<CtExpression<?>> arguments) {
 		Map<CtElement, CtElement> pairs = new IdentityHashMap<>();
-		pairCopies(original, clone, pairs);
+		CtElement clone = cloneWithPairs(original, pairs);
 		CtElement result = clone;
 		for (int i = 0; i < uses.size() && i < arguments.size(); i++) {
-			for (CtElement use : (List<CtElement>) uses.get(i)) {
-				CtExpression<?> replacement = arguments.get(i).clone();
+			for (CtElement use : uses.get(i)) {
 				CtElement target = pairs.get(use);
-				if (target == clone) {
-					result = replacement;
-				} else if (target != null && target.isParentInitialized()) {
-					target.replace(replacement);
+				if (target != null && (target == clone || target.isParentInitialized())) {
+					result = replace(result, target, arguments.get(i).clone());
 				}
 			}
 		}
@@ -886,13 +819,13 @@ public final class Template {
 	}
 
 	private void renameLocals(Map<CtElement, CtElement> copies, Bindings bindings) {
-		for (CtVariable<?> declaration : localDeclarations) {
+		for (CtVariable<?> declaration : index.localDeclarations()) {
 			CtElement copy = copies.get(declaration);
 			if (copy != null) {
 				bindings.getLocalName(declaration.getSimpleName()).ifPresent(((CtVariable<?>) copy)::setSimpleName);
 			}
 		}
-		for (Map.Entry<CtVariableReference<?>, CtVariable<?>> reference : localReferences.entrySet()) {
+		for (Map.Entry<CtVariableReference<?>, CtVariable<?>> reference : index.localReferences().entrySet()) {
 			CtElement copy = copies.get(reference.getKey());
 			if (copy != null) {
 				bindings.getLocalName(reference.getValue().getSimpleName()).ifPresent(((CtVariableReference<?>) copy)::setSimpleName);
@@ -901,7 +834,7 @@ public final class Template {
 	}
 
 	boolean bindsTypeVariables(Bindings bindings) {
-		for (CtTypeParameterReference reference : typeVariableReferences) {
+		for (CtTypeParameterReference reference : index.typeVariableReferences()) {
 			if (bindings.getType(reference.getSimpleName()).isEmpty()) {
 				return false;
 			}
@@ -910,7 +843,7 @@ public final class Template {
 	}
 
 	private void substituteTypeVariables(Map<CtElement, CtElement> copies, Bindings bindings) {
-		for (CtTypeParameterReference reference : typeVariableReferences) {
+		for (CtTypeParameterReference reference : index.typeVariableReferences()) {
 			CtElement copy = copies.get(reference);
 			if (copy != null) {
 				bindings.getType(reference.getSimpleName()).ifPresent(type -> {
@@ -929,11 +862,23 @@ public final class Template {
 		for (CtElement value : values) {
 			copies.add(value.clone());
 		}
-		if (copies.isEmpty()) {
-			placeholder.delete();
+		replaceWithAll(placeholder, copies);
+	}
+
+	private static void replaceWithAll(CtElement target, List<CtElement> replacements) {
+		if (replacements.isEmpty()) {
+			target.delete();
 		} else {
-			placeholder.replace(copies);
+			target.replace(replacements);
 		}
+	}
+
+	static CtElement replace(CtElement root, CtElement target, CtElement replacement) {
+		if (target == root) {
+			return replacement;
+		}
+		target.replace(replacement);
+		return root;
 	}
 
 	private static void copyCasts(CtElement placeholder, CtElement value) {
@@ -944,16 +889,17 @@ public final class Template {
 		}
 	}
 
-	private static void pairCopies(CtElement original, CtElement copy, Map<CtElement, CtElement> copies) {
-		copies.put(original, copy);
-		List<CtElement> originalChildren = original.getDirectChildren();
-		List<CtElement> copyChildren = copy.getDirectChildren();
-		if (originalChildren.size() != copyChildren.size()) {
-			throw new SpoonException("The clone of " + original + " has a different structure");
-		}
-		for (int i = 0; i < originalChildren.size(); i++) {
-			pairCopies(originalChildren.get(i), copyChildren.get(i), copies);
-		}
+	private static <T extends CtElement> T cloneWithPairs(T original, Map<CtElement, CtElement> pairs) {
+		return new CloneHelper() {
+			@Override
+			public <E extends CtElement> E clone(E element) {
+				E copy = super.clone(element);
+				if (element != null) {
+					pairs.put(element, copy);
+				}
+				return copy;
+			}
+		}.clone(original);
 	}
 
 	@Override

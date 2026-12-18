@@ -20,6 +20,7 @@ import spoon.reflect.code.CtStatement;
 import spoon.reflect.code.CtStatementList;
 import spoon.reflect.code.CtThisAccess;
 import spoon.reflect.code.CtTryWithResource;
+import spoon.reflect.code.CtTypePattern;
 import spoon.reflect.declaration.CtElement;
 import spoon.reflect.declaration.CtExecutable;
 import spoon.reflect.declaration.CtField;
@@ -94,9 +95,8 @@ final class DeclarationConflicts {
 	}
 
 	private static boolean declaresPatternVariable(CtStatement statement, String name) {
-		return statement.getElements(new TypeFilter<>(CtLocalVariable.class)).stream()
-				.anyMatch(variable -> !(variable.getParent() instanceof CtStatementList) && variable.getRoleInParent() == spoon.reflect.path.CtRole.VARIABLE
-						&& name.equals(variable.getSimpleName()));
+		return statement.getElements(new TypeFilter<>(CtTypePattern.class)).stream()
+				.anyMatch(pattern -> pattern.getVariable() != null && name.equals(pattern.getVariable().getSimpleName()));
 	}
 
 	private static boolean declares(CtElement element, String name) {

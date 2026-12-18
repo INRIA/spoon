@@ -4,32 +4,31 @@ import org.junit.jupiter.api.Test;
 
 import spoon.Launcher;
 import spoon.reflect.declaration.CtClass;
-import spoon.rewrite.RewriteRule;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static spoon.rewrite.RewriteTestSupport.body;
 
 class RewriteStatementsTest {
 
-	private static String body(CtClass<?> type, String method) {
-		return type.getMethodsByName(method).get(0).getBody().toString();
-	}
+	private static final RewriteRule PATTERN_VARIABLE = RewriteRule.parse("""
+			import spoon.rewrite.*;
 
-	private static final RewriteRule PATTERN_VARIABLE = RewriteRule.parse("import spoon.rewrite.*;\n"
-			+ "abstract class PatternVariable<T> {\n"
-			+ "  @Placeholder abstract void body(@MayOptionallyUse T value);\n"
-			+ "  @BeforeTemplate void before(Object o) { if (Templates.<T>isInstance(o)) { T cast = (T) o; body(cast); } }\n"
-			+ "  @AfterTemplate void after(Object o) { if (o instanceof T cast) { body(cast); } }\n"
-			+ "}");
+			abstract class PatternVariable<T> {
+			  @Placeholder abstract void body(@MayOptionallyUse T value);
+			  @BeforeTemplate void before(Object o) { if (Templates.<T>isInstance(o)) { T cast = (T) o; body(cast); } }
+			  @AfterTemplate void after(Object o) { if (o instanceof T cast) { body(cast); } }
+			}""");
 
 	@Test
 	void voidPlaceholderMatchesAnyNumberOfStatements() {
-		CtClass<?> target = Launcher.parseClass("class A {\n"
-				+ "  void many(Object o) { if (o instanceof String) { String s = (String) o; int n = s.length(); if (n > 2) { return; } System.out.println(s + n); } }\n"
-				+ "  void none(Object o) { if (o instanceof String) { String s = (String) o; } }\n"
-				+ "  void otherFirst(Object o) { if (o instanceof String) { System.out.println(o); String s = (String) o; } }\n"
-				+ "}");
+		CtClass<?> target = Launcher.parseClass("""
+				class A {
+				  void many(Object o) { if (o instanceof String) { String s = (String) o; int n = s.length(); if (n > 2) { return; } System.out.println(s + n); } }
+				  void none(Object o) { if (o instanceof String) { String s = (String) o; } }
+				  void otherFirst(Object o) { if (o instanceof String) { System.out.println(o); String s = (String) o; } }
+				}""");
 
 		assertEquals(2, PATTERN_VARIABLE.apply(target).size());
 
@@ -41,28 +40,32 @@ class RewriteStatementsTest {
 
 	@Test
 	void castToTypeVariableMatchesOnlyTheTestedType() {
-		CtClass<?> target = Launcher.parseClass("class A {\n"
-				+ "  void other(Object o, Object p) { if (o instanceof String) { String s = (String) p; System.out.println(s); } }\n"
-				+ "  void wider(Object o) { if (o instanceof String) { CharSequence s = (CharSequence) o; System.out.println(s); } }\n"
-				+ "  void raw(java.util.List<?> o) { if (o instanceof java.util.ArrayList) { java.util.ArrayList<String> s = (java.util.ArrayList<String>) o; System.out.println(s); } }\n"
-				+ "}");
+		CtClass<?> target = Launcher.parseClass("""
+				class A {
+				  void other(Object o, Object p) { if (o instanceof String) { String s = (String) p; System.out.println(s); } }
+				  void wider(Object o) { if (o instanceof String) { CharSequence s = (CharSequence) o; System.out.println(s); } }
+				  void raw(java.util.List<?> o) { if (o instanceof java.util.ArrayList) { java.util.ArrayList<String> s = (java.util.ArrayList<String>) o; System.out.println(s); } }
+				}""");
 
 		assertEquals(0, PATTERN_VARIABLE.apply(target).size());
 	}
 
 	@Test
 	void placeholderArgumentWithCastReplacesTheCastExpression() {
-		RewriteRule rule = RewriteRule.parse("import spoon.rewrite.*;\n"
-				+ "abstract class PatternVariableInCondition<T> {\n"
-				+ "  @Placeholder abstract boolean test(T value);\n"
-				+ "  @BeforeTemplate boolean before(Object o) { return Templates.<T>isInstance(o) && test((T) o); }\n"
-				+ "  @AfterTemplate boolean after(Object o) { return o instanceof T cast && test(cast); }\n"
-				+ "}");
-		CtClass<?> target = Launcher.parseClass("class A {\n"
-				+ "  boolean f(Object o) { return o instanceof String && ((String) o).length() > ((String) o).indexOf(\"x\"); }\n"
-				+ "  boolean g(Object o, int cast) { return o instanceof String && ((String) o).isEmpty(); }\n"
-				+ "  boolean h(Object o) { return o instanceof String && ((Integer) o) > 1; }\n"
-				+ "}");
+		RewriteRule rule = RewriteRule.parse("""
+				import spoon.rewrite.*;
+
+				abstract class PatternVariableInCondition<T> {
+				  @Placeholder abstract boolean test(T value);
+				  @BeforeTemplate boolean before(Object o) { return Templates.<T>isInstance(o) && test((T) o); }
+				  @AfterTemplate boolean after(Object o) { return o instanceof T cast && test(cast); }
+				}""");
+		CtClass<?> target = Launcher.parseClass("""
+				class A {
+				  boolean f(Object o) { return o instanceof String && ((String) o).length() > ((String) o).indexOf("x"); }
+				  boolean g(Object o, int cast) { return o instanceof String && ((String) o).isEmpty(); }
+				  boolean h(Object o) { return o instanceof String && ((Integer) o) > 1; }
+				}""");
 
 		rule.apply(target);
 
@@ -73,21 +76,24 @@ class RewriteStatementsTest {
 
 	@Test
 	void repeatedHolesInsideACaseRepeatTheWholeCase() {
-		RewriteRule rule = RewriteRule.parse("import spoon.rewrite.*;\n"
-				+ "class SwitchExpression<S, R> {\n"
-				+ "  @BeforeTemplate R before(S selector, @Repeated S label, @Repeated R value, R otherwise) {\n"
-				+ "    switch (selector) { case label: return value; default: return otherwise; }\n"
-				+ "  }\n"
-				+ "  @AfterTemplate R after(S selector, @Repeated S label, @Repeated R value, R otherwise) {\n"
-				+ "    return switch (selector) { case label -> value; default -> otherwise; };\n"
-				+ "  }\n"
-				+ "}");
-		CtClass<?> target = Launcher.parseClass("class A {\n"
-				+ "  enum E { X, Y, Z }\n"
-				+ "  String three(int c) { switch (c) { case 1: return \"a\"; case 2: return \"b\"; case 3: return \"c\"; default: return \"d\"; } }\n"
-				+ "  String constants(E e) { switch (e) { case X: return \"x\"; case Y: return \"y\"; default: return \"z\"; } }\n"
-				+ "  String fallthrough(int c) { switch (c) { case 1: case 2: return \"a\"; default: return \"d\"; } }\n"
-				+ "}");
+		RewriteRule rule = RewriteRule.parse("""
+				import spoon.rewrite.*;
+
+				class SwitchExpression<S, R> {
+				  @BeforeTemplate R before(S selector, @Repeated S label, @Repeated R value, R otherwise) {
+				    switch (selector) { case label: return value; default: return otherwise; }
+				  }
+				  @AfterTemplate R after(S selector, @Repeated S label, @Repeated R value, R otherwise) {
+				    return switch (selector) { case label -> value; default -> otherwise; };
+				  }
+				}""");
+		CtClass<?> target = Launcher.parseClass("""
+				class A {
+				  enum E { X, Y, Z }
+				  String three(int c) { switch (c) { case 1: return "a"; case 2: return "b"; case 3: return "c"; default: return "d"; } }
+				  String constants(E e) { switch (e) { case X: return "x"; case Y: return "y"; default: return "z"; } }
+				  String fallthrough(int c) { switch (c) { case 1: case 2: return "a"; default: return "d"; } }
+				}""");
 
 		assertEquals(2, rule.apply(target).size());
 
@@ -99,15 +105,18 @@ class RewriteStatementsTest {
 
 	@Test
 	void typeVariableBindsThePrimitiveTypeOfADeclaration() {
-		RewriteRule rule = RewriteRule.parse("import spoon.rewrite.*;\n"
-				+ "class JoinDeclaration<T> {\n"
-				+ "  @BeforeTemplate void before(T value) { T variable; variable = value; }\n"
-				+ "  @AfterTemplate void after(T value) { T variable = value; }\n"
-				+ "}");
-		CtClass<?> target = Launcher.parseClass("class A {\n"
-				+ "  int f(int x) { int r; r = x * 2; return r; }\n"
-				+ "  long g(int x) { long r; r = x; return r; }\n"
-				+ "}");
+		RewriteRule rule = RewriteRule.parse("""
+				import spoon.rewrite.*;
+
+				class JoinDeclaration<T> {
+				  @BeforeTemplate void before(T value) { T variable; variable = value; }
+				  @AfterTemplate void after(T value) { T variable = value; }
+				}""");
+		CtClass<?> target = Launcher.parseClass("""
+				class A {
+				  int f(int x) { int r; r = x * 2; return r; }
+				  long g(int x) { long r; r = x; return r; }
+				}""");
 
 		rule.apply(target);
 
