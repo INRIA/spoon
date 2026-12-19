@@ -15,7 +15,7 @@ import spoon.support.reflect.declaration.CtElementImpl;
 
 import java.io.Serializable;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -42,9 +42,9 @@ public class CtModifierHandler implements Serializable {
 
 	public CtModifierHandler setExtendedModifiers(Set<CtExtendedModifier> extendedModifiers) {
 		if (extendedModifiers != null) {
-			getFactory().getEnvironment().getModelChangeListener().onSetDeleteAll(element, MODIFIER, this.modifiers, new HashSet<>(this.modifiers));
+			getFactory().getEnvironment().getModelChangeListener().onSetDeleteAll(element, MODIFIER, this.modifiers, new LinkedHashSet<>(this.modifiers));
 			if (this.modifiers == CtElementImpl.<CtExtendedModifier>emptySet()) {
-				this.modifiers = new HashSet<>();
+				this.modifiers = new LinkedHashSet<>();
 			} else {
 				this.modifiers.clear();
 			}
@@ -57,7 +57,7 @@ public class CtModifierHandler implements Serializable {
 	}
 
 	public Set<ModifierKind> getModifiers() {
-		return modifiers.stream().map(CtExtendedModifier::getKind).collect(Collectors.toSet());
+		return modifiers.stream().map(CtExtendedModifier::getKind).collect(Collectors.toCollection(LinkedHashSet::new));
 	}
 
 	public boolean hasModifier(ModifierKind modifier) {
@@ -68,7 +68,7 @@ public class CtModifierHandler implements Serializable {
 		if (modifiers == null) {
 			modifiers = Collections.emptySet();
 		}
-		getFactory().getEnvironment().getModelChangeListener().onSetDeleteAll(element, MODIFIER, this.modifiers, new HashSet<>(this.modifiers));
+		getFactory().getEnvironment().getModelChangeListener().onSetDeleteAll(element, MODIFIER, this.modifiers, new LinkedHashSet<>(this.modifiers));
 		this.modifiers.clear();
 		for (ModifierKind modifier : modifiers) {
 			addModifier(modifier);
@@ -78,7 +78,7 @@ public class CtModifierHandler implements Serializable {
 
 	public CtModifierHandler addModifier(ModifierKind modifier) {
 		if (this.modifiers == CtElementImpl.<CtExtendedModifier>emptySet()) {
-			this.modifiers = new HashSet<>();
+			this.modifiers = new LinkedHashSet<>();
 		}
 		getFactory().getEnvironment().getModelChangeListener().onSetAdd(element, MODIFIER, this.modifiers, modifier);
 		// we always add explicit modifiers, then we have to remove first implicit one

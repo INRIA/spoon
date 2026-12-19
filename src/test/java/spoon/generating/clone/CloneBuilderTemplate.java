@@ -7,7 +7,7 @@
  */
 package spoon.generating.clone;
 
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import spoon.reflect.declaration.CtElement;
 import spoon.reflect.visitor.CtInheritanceScanner;
@@ -38,7 +38,7 @@ class CloneBuilderTemplate extends CtInheritanceScanner {
 	}
 
 	private Set<CtExtendedModifier> clone(Set<CtExtendedModifier> modifiers) {
-		Set<CtExtendedModifier> result = new HashSet<>();
+		Set<CtExtendedModifier> result = new LinkedHashSet<>();
 
 		for (CtExtendedModifier modifier : modifiers) {
 			CtExtendedModifier clone = new CtExtendedModifier(modifier.getKind(), modifier.isImplicit());
