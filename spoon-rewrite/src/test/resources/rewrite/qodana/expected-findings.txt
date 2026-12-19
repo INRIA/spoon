@@ -1,0 +1,116 @@
+### BooleanConstructorCall
+booleanConstructor | new java.lang.Boolean(b) ==> java.lang.Boolean.valueOf(b)
+### BoxingBoxedValue
+boxing | java.lang.Integer.valueOf(boxed) ==> boxed
+### CallToStringConcatCanBeReplacedByOperator
+concat | a.concat(b) ==> a + b
+### CharsetObjectCanBeUsed
+charsets | java.nio.charset.Charset.forName("UTF-8") ==> java.nio.charset.StandardCharsets.UTF_8
+### CharsetObjectInGetBytes
+### CollectionAddAllCanBeReplacedWithConstructor
+addAll | java.util.List<java.lang.String> list = new java.util.ArrayList<>() list.addAll(source) ==> java.util.List<java.lang.String> list = new java.util.ArrayList<>(source)
+### ConditionalExpressionWithIdenticalBranches
+identicalBranches | c ? s : s ==> s
+### ConfusingElseBranchReturn
+confusingElse | if (flag) { java.lang.System.out.println("a"); return; } else { java.lang.System.out.println("b"); int y = x + 1; java.lang.System.out.println(y); } ==> if (flag) { java.lang.System.out.println("a"); return; } java.lang.System.out.println("b") int y = x + 1 java.lang.System.out.println(y)
+### ConfusingElseBranchThrow
+checkedThrow | if (flag) { throw new java.lang.IllegalStateException(); } else { java.lang.System.out.println("ok"); } ==> if (flag) { throw new java.lang.IllegalStateException(); } java.lang.System.out.println("ok")
+### ConstantOnWrongSideOfComparison
+constantFirst | 5 == x ==> x == 5
+### DoubleNegation
+doubleNegation | !(!b) ==> b
+### EmptyStringEqualsArgument
+emptyEquals | "".equals(t) ==> (t != null) && t.isEmpty()
+### EnhancedSwitchAssignment
+oldSwitchAssign | java.lang.String label switch (code) { case 1 : label = "one"; break; case 2 : label = "two"; break; default : label = "many"; } ==> java.lang.String label = switch (code) { case 1 -> "one"; case 2 -> "two"; default -> "many"; }
+oldSwitchManyCases | java.lang.String value switch (key) { case "a" : value = "1"; break; case "b" : value = "2"; break; case "c" : value = "3"; break; default : value = "0"; } ==> java.lang.String value = switch (key) { case "a" -> "1"; case "b" -> "2"; case "c" -> "3"; default -> "0"; }
+### EnhancedSwitchReturn
+oldSwitchReturn | switch (code) { case 1 : return "one"; case 2 : return "two"; default : return "many"; } ==> return switch (code) { case 1 -> "one"; case 2 -> "two"; default -> "many"; }
+oldSwitchEnum | switch (color) { case spoon.rewrite.qodana.sample.Target.Color.RED : return "red"; case spoon.rewrite.qodana.sample.Target.Color.GREEN : return "green"; default : return "none"; } ==> return switch (color) { case spoon.rewrite.qodana.sample.Target.Color.RED -> "red"; case spoon.rewrite.qodana.sample.Target.Color.GREEN -> "green"; default -> "none"; }
+### EqualsCalledOnEnumConstant
+enumEquals | c.equals(spoon.rewrite.qodana.sample.Target.Color.RED) ==> c == spoon.rewrite.qodana.sample.Target.Color.RED
+### ExplicitArrayFilling
+arrayFilling | for (int i = 0; i < values.length; i++) { values[i] = v; } ==> java.util.Arrays.fill(values, v)
+### ForLoopReplaceableByForEach
+forEach | for (int i = 0; i < names.length; i++) { java.lang.System.out.println(names[i].trim()); } ==> for (java.lang.String element : names) { java.lang.System.out.println(element.trim()); }
+### IOStreamConstructor
+ioStream | new java.io.FileInputStream(file) ==> java.nio.file.Files.newInputStream(file.toPath())
+### IfStatementWithNegatedCondition
+negatedIf | if (!flag) { java.lang.System.out.println("off"); } else { java.lang.System.out.println("on"); } ==> if (flag) { java.lang.System.out.println("on"); } else { java.lang.System.out.println("off"); }
+### IndexOfReplaceableByContains
+stringIndexOf | (text.indexOf("abc") != (-1)) ==> text.contains("abc")
+### Java8ListSort
+listSort | java.util.Collections.sort(list, java.util.Comparator.reverseOrder()) ==> list.sort(java.util.Comparator.reverseOrder())
+### Java8MapApiGetOrDefault
+mapApi | counts.containsKey(word) ? counts.get(word) : 0 ==> counts.getOrDefault(word, 0)
+### Java9CollectionFactory
+unmodifiable | java.util.Collections.unmodifiableList(java.util.Arrays.asList(a, "b", "c")) ==> java.util.List.of(a, "b", "c")
+### JoinDeclarationAndAssignmentJava
+joinDeclaration | java.lang.String value value = in.trim() ==> java.lang.String value = in.trim()
+### ListIndexOfReplaceableByContains
+listIndexOf | (list.indexOf(s) >= 0) ==> list.contains(s)
+listIndexOf | (list.indexOf(s) == (-1)) ==> !list.contains(s)
+### LiteralAsArgToStringEquals
+emptyEquals | s.equals("") ==> "".equals(s)
+literalArg | name.equals("admin") ==> "admin".equals(name)
+nullCheckEquals | name.equals("root") ==> "root".equals(name)
+### ManualMinCalculation
+manualMin | a < b ? a : b ==> java.lang.Math.min(a, b)
+### MappingBeforeCount
+mappingBeforeCount | list.stream().map(java.lang.String::length).count() ==> list.stream().count()
+### NonShortCircuitBooleanExpression
+nonShortCircuit | (a & b) ==> a && b
+### ObjectEqualsCanBeEquality
+classEquals | o.getClass().equals(java.lang.String.class) ==> o.getClass() == java.lang.String.class
+### ObjectsEqualsCanBeSimplified
+objectsEquals | java.util.Objects.equals("x", o) ==> "x".equals(o)
+### ObjectsEqualsOnPrimitives
+objectsEquals | java.util.Objects.equals(a, b) ==> a == b
+### PatternVariableCanBeUsed
+patternInBody | if (o instanceof java.lang.String) { java.lang.String s = ((java.lang.String) (o)); java.lang.System.out.println(s.length()); } ==> if (o instanceof java.lang.String s) { java.lang.System.out.println(s.length()); }
+patternInBody | if (o instanceof java.lang.Integer) { java.lang.Integer i = ((java.lang.Integer) (o)); java.lang.System.out.println(i + 1); java.lang.System.out.println(i); } ==> if (o instanceof java.lang.Integer i) { java.lang.System.out.println(i + 1); java.lang.System.out.println(i); }
+### PatternVariableCanBeUsedWithElse
+patternMore | if (o instanceof java.lang.String) { java.lang.String text = ((java.lang.String) (o)); java.lang.System.out.println(text.length()); } else { java.lang.System.out.println("other"); } ==> if (o instanceof java.lang.String text) { java.lang.System.out.println(text.length()); } else { java.lang.System.out.println("other"); }
+### PatternVariableInCondition
+patternInCondition | (o instanceof java.lang.String) && ((java.lang.String) (o)).isEmpty() ==> (o instanceof java.lang.String cast) && cast.isEmpty()
+patternMore | (o instanceof java.lang.Integer) && (((java.lang.Integer) (o)) > 0) ==> (o instanceof java.lang.Integer cast2) && (cast2 > 0)
+### PointlessBooleanExpression
+pointless | ((b && true) || (x > 0)) || false ==> (b && true) || (x > 0)
+### RedundantCompareCall
+redundantCompare | (java.lang.Integer.compare(a, b) < 0) ==> a < b
+redundantCompare | (java.lang.Integer.compare(a, b) >= 0) ==> a >= b
+### SimplifiableConditionalExpressionAnd
+conditional | (c ? d : false) ==> c && d
+### SimplifiableConditionalExpressionOr
+conditional | (c ? true : d) ==> c || d
+### SimplifiableEqualsExpression
+nullCheckEquals | (name != null) && name.equals("root") ==> "root".equals(name)
+### SimplifiableIfStatementOr
+simplifiableIf | if (x > 0) { return true; } return other ==> return (x > 0) || other
+### SizeReplaceableByIsEmpty
+sizeIsEmpty | (list.size() == 0) ==> list.isEmpty()
+sizeIsEmpty | (set.size() == 0) ==> set.isEmpty()
+sizeIsEmpty | (set.size() != 0) ==> !set.isEmpty()
+### StringEquality
+stringEquality | (a == b) ==> (check only)
+### StringEqualsEmptyString
+emptyEquals | s.equals("") ==> s.isEmpty()
+### StringLengthReplaceableByIsEmpty
+stringLength | (s.length() == 0) ==> s.isEmpty()
+### StringOperationCanBeSimplified
+substring | s.substring(0) ==> s
+substring | s.substring(0, s.length()) ==> s
+### StringRepeatCanBeUsed
+repeat | for (int i = 0; i < n; i++) { sb.append(s); } ==> sb.append(s.repeat(java.lang.Math.max(0, n)))
+### ToArrayCallWithZeroLengthArrayArgument
+toArray | names.toArray(new java.lang.String[names.size()]) ==> names.toArray(new java.lang.String[0])
+### UnnecessaryCallToStringValueOf
+valueOfCalls | (("a" + java.lang.String.valueOf(o)) + java.lang.String.valueOf(i)) ==> ("a" + java.lang.String.valueOf(o)) + i
+### UnnecessaryLocalVariable
+localVariable | int result = a * 2 return result ==> return a * 2
+### UnnecessaryToStringCall
+toStringCalls | "o=" + o.toString() ==> "o=" + o
+### UnnecessaryToStringCallInAppend
+toStringCalls | sb.append(o.toString()) ==> sb.append(o)
+### UseCompareMethod
+compareMethod | a < b ? -1 : a > b ? 1 : 0 ==> java.lang.Integer.compare(a, b)
