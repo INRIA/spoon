@@ -16,6 +16,7 @@ import spoon.reflect.declaration.CtParameter;
 import spoon.reflect.declaration.CtType;
 import spoon.reflect.factory.Factory;
 import spoon.reflect.factory.TypeFactory;
+import spoon.support.SpoonClassNotFoundException;
 import spoon.support.compiler.VirtualFile;
 import spoon.support.modelobs.FineModelChangeListener;
 import spoon.support.reflect.reference.CtTypeReferenceImpl;
@@ -26,6 +27,8 @@ import java.util.function.Supplier;
 
 import static com.google.common.primitives.Primitives.allPrimitiveTypes;
 import static com.google.common.primitives.Primitives.wrap;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static spoon.testing.utils.Check.assertNotNull;
@@ -124,6 +127,19 @@ public class CtTypeReferenceTest {
             expected,
             reference.getActualClass().getSimpleName()
         );
+    }
+
+    @Test
+    @GitHubIssue(issueNumber = 5413, fixed = true)
+    void testNullTypeIsNotAnEnum() {
+        // contract: The null type is not an enum, but a missing class must still fail in full classpath mode.
+        Launcher launcher = new Launcher();
+        launcher.getEnvironment().setNoClasspath(false);
+        TypeFactory types = launcher.getFactory().Type();
+
+        assertThat(types.nullType().isEnum()).isFalse();
+        CtTypeReference<?> missing = types.createReference("missing.UnknownType");
+        assertThatExceptionOfType(SpoonClassNotFoundException.class).isThrownBy(missing::isEnum);
     }
 
     @Test
