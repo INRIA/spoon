@@ -31,7 +31,7 @@ jobs:
     name: Tests with Java ${{ matrix.java }} on ${{ matrix.os }}
     strategy:
       matrix:
-        java: [17, 21, 25]
+        java: [25, 27]
         os: [ubuntu-latest]
     steps:
       - name: Checkout
@@ -48,7 +48,7 @@ jobs:
 
   test-windows:
     runs-on: windows-latest
-    name: Tests with Java 17 on windows-latest
+    name: Tests with Java 25 on windows-latest
     steps:
       - name: Disable Git's autocrlf
         run: git config --global core.autocrlf false
@@ -59,7 +59,7 @@ jobs:
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: 'temurin'
-          java-version: '17.0.21+100000002'
+          java-version: '25'
           cache: 'maven'
 
       - name: Test

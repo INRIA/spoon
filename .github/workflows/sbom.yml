@@ -27,7 +27,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          java-version: 17
+          java-version: 25
           distribution: ${{ env.JAVA_DISTRIBUTION }}
       - name: Get date for cache # see https://github.com/actions/cache README
         id: get-date

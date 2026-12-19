@@ -56,8 +56,6 @@ import java.util.stream.Collectors;
 import com.mysema.query.support.ProjectableQuery;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledForJreRange;
-import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import spoon.ContractVerifier;
@@ -773,7 +771,6 @@ public class JavaReflectionTreeBuilderTest {
 	}
 
 	@Test
-	@EnabledForJreRange(min = JRE.JAVA_16)
 	public void testShadowRecords() throws ClassNotFoundException {
 		// contract: records are shadowable.
 		Factory factory = 	createFactory();
@@ -800,7 +797,6 @@ public class JavaReflectionTreeBuilderTest {
 	}
 
 	@Test
-	@EnabledForJreRange(min = JRE.JAVA_17)
 	void testShadowSealedTypes() throws ClassNotFoundException {
 		// contract: sealed/non-sealed types are in the shadow model
 		Factory factory = createFactory();
