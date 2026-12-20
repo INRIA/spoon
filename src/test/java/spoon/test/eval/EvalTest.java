@@ -70,6 +70,7 @@ import spoon.test.eval.testclasses.Foo;
 import spoon.testing.utils.GitHubIssue;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static spoon.testing.assertions.SpoonAssertions.assertThat;
 import static spoon.testing.utils.ModelUtils.build;
 
 public class EvalTest {
@@ -617,23 +618,52 @@ public class EvalTest {
 	}
 
 	@Test
+	@GitHubIssue(issueNumber = 6159, fixed = true)
 	public void testVisitCtFor() {
-		// contract: visitCtFor evaluates forInit, condition, and forUpdate, and returns a CtFor clone
-		Launcher launcher = new Launcher();
-		CtCodeElement el = launcher.getFactory().Code().createCodeSnippetStatement(
-			"for (int i = 0; i < 10; i++) { System.out.println(i); }"
-		).compile();
-		VisitorPartialEvaluator eval = new VisitorPartialEvaluator();
-		CtElement result = eval.evaluate(el);
-		// the result should be a CtFor (a clone of the original for loop)
-		assertInstanceOf(CtFor.class, result);
-		CtFor forResult = (CtFor) result;
-		// forInit: original (int i = 0) + evaluated copy = 2 entries
-		assertEquals(2, forResult.getForInit().size());
-		// condition should be present (i < 10 cannot be fully reduced, stays as is)
-		assertNotNull(forResult.getExpression());
-		// forUpdate: original (i++) + evaluated copy = 2 entries
-		assertEquals(2, forResult.getForUpdate().size());
+		// contract: evaluation replaces each header statement once and leaves the input loop unchanged
+		CtFor loop = Launcher.parseClass("class C { void m() { for (int i = 1 + 2; i < 10; i++) {} } }")
+			.getMethodsByName("m").get(0).getBody().getStatement(0);
+		CtFor original = loop.clone();
+
+		CtFor result = loop.partiallyEvaluate();
+
+		assertThat(loop).isEqualTo(original);
+		assertThat(result).isNotSameAs(loop);
+		assertThat(result).getForInit().singleElement().hasToString("int i = 3");
+		assertThat(result).getForUpdate().singleElement().hasToString("i++");
+		assertThat(result.getExpression()).isNotNull();
+		assertThat(result.<CtFor>partiallyEvaluate()).isEqualTo(result);
+	}
+
+	@Test
+	@GitHubIssue(issueNumber = 6159, fixed = true)
+	void testForHeaderRequiresStatements() {
+		// contract: a literal cannot replace a method invocation in a statement position
+		CtFor loop = Launcher.parseClass("class C { void m() { for (\"\".toString(); ; \"\".trim()) {} } }")
+			.getMethodsByName("m").get(0).getBody().getStatement(0);
+
+		CtFor result = loop.partiallyEvaluate();
+
+		assertThat(result).getForInit().singleElement().isInstanceOf(CtInvocation.class);
+		assertThat(result).getForUpdate().singleElement().isInstanceOf(CtInvocation.class);
+		assertThat(result.getExpression()).isNull();
+	}
+
+	@Test
+	@GitHubIssue(issueNumber = 6159, fixed = true)
+	void testForBodyEvaluation() {
+		// contract: a return in a loop body does not make the following statement unreachable
+		CtBlock<?> body = Launcher.parseClass("class C { int m(boolean b) { for (; b;) { return 1 + 2; } return 4; } }")
+			.getMethodsByName("m").get(0).getBody();
+
+		CtBlock<?> result = body.partiallyEvaluate();
+
+		assertThat(result).getStatements().hasSize(2);
+		CtFor loop = result.getStatement(0);
+		assertThat(loop).getForInit().isEmpty();
+		assertThat(loop).getForUpdate().isEmpty();
+		CtReturn<?> statement = ((CtBlock<?>) loop.getBody()).getStatement(0);
+		assertThat(statement.getReturnedExpression()).hasToString("3");
 	}
 
 	@Test
