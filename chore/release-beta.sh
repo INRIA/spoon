@@ -15,7 +15,7 @@ fi
 # Compute next beta number
 echo "::group::Computing next beta number"
 LAST_BETA_NUMBER="$(
-  curl --fail --silent \
+  curl --fail --silent --show-error --retry 5 --retry-all-errors \
     'https://repo1.maven.org/maven2/fr/inria/gforge/spoon/spoon-core/maven-metadata.xml' |
     env OLD_VERSION="$OLD_VERSION" yq -p=xml -r '
       .metadata.versioning.versions.version
@@ -33,6 +33,13 @@ echo "::endgroup::"
 
 BRANCH_NAME="beta-release/$NEXT_BETA_VERSION"
 
+delete_release_branch() {
+  echo "::endgroup::"
+  echo "::group::Delete branch"
+  git push origin --delete "$BRANCH_NAME" || echo "::warning::Could not delete branch $BRANCH_NAME"
+  echo "::endgroup::"
+}
+
 echo "::group::Setting beta-release version"
 mvn -f spoon-pom --no-transfer-progress --batch-mode versions:set -DnewVersion="$NEXT_BETA_VERSION" -DprocessAllModules -DprocessParent=false
 echo "::endgroup::"
@@ -41,6 +48,7 @@ echo "::group::Commit & Push changes"
 git checkout -b "$BRANCH_NAME"
 git commit -am "release: Releasing version $NEXT_BETA_VERSION"
 git push --set-upstream origin "$BRANCH_NAME"
+trap delete_release_branch EXIT
 echo "::endgroup::"
 
 echo "::group::Staging beta-release"
@@ -50,8 +58,4 @@ echo "::endgroup::"
 
 echo "::group::Running jreleaser"
 JRELEASER_PROJECT_VERSION="$NEXT_BETA_VERSION" jreleaser-cli release
-echo "::endgroup::"
-
-echo "::group::Delete branch"
-git push origin --delete "$BRANCH_NAME"
 echo "::endgroup::"
