@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 import spoon.SpoonException;
 import spoon.pattern.internal.ValueConvertor;
@@ -42,7 +43,6 @@ import spoon.reflect.visitor.chain.CtConsumableFunction;
 import spoon.reflect.visitor.chain.CtFunction;
 import spoon.reflect.visitor.chain.CtQuery;
 import spoon.reflect.visitor.chain.CtQueryable;
-import spoon.reflect.visitor.filter.TypeFilter;
 import spoon.support.Experimental;
 
 /**
@@ -75,12 +75,12 @@ public class PatternBuilder {
 
 	private CtTypeReference<?> templateTypeRef;
 	private final Map<String, AbstractParameterInfo> parameterInfos = new HashMap<>();
-	CtQueryable patternQuery;
 	private ValueConvertor valueConvertor;
 	private boolean addGeneratedBy = false;
 	private boolean autoSimplifySubstitutions = false;
 	private boolean built = false;
 
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	static class PatternQuery implements CtQueryable {
 		private final QueryFactory queryFactory;
 		private final List<CtElement> modelElements;
@@ -110,7 +110,6 @@ public class PatternBuilder {
 		this.patternModel = List.copyOf(template);
 		this.valueConvertor = new ValueConvertorImpl();
 		patternNodes = ElementNode.create(this.patternModel, patternElementToSubstRequests);
-		patternQuery = new PatternBuilder.PatternQuery(getFactory().Query(), patternModel);
 		if (this.templateTypeRef != null) {
 			configurePatternParameters(pb -> {
 				pb.parameter(TARGET_TYPE).byType(this.templateTypeRef).setValueType(CtTypeReference.class);
@@ -354,8 +353,8 @@ public class PatternBuilder {
 			 * detect other parameters.
 			 * contract: All variable references, which are declared outside of template are automatically considered as template parameters
 			 */
-			pb.queryModel().filterChildren(new TypeFilter<>(CtVariableReference.class))
-				.forEach((CtVariableReference<?> varRef) -> {
+			modelElements(CtVariableReference.class)
+				.forEach(varRef -> {
 					CtVariable<?> var = varRef.getDeclaration();
 					if (var == null || !isInModel(var)) {
 						//the varRef has declaration out of the scope of the template. It must be a template parameter.
@@ -425,9 +424,9 @@ public class PatternBuilder {
 			return type.getQualifiedName();
 		}
 		Set<String> typeQNames = new HashSet<>();
-		templateType
-			.filterChildren((CtTypeReference<?> ref) -> typeSimpleName.equals(ref.getSimpleName()))
-			.forEach((CtTypeReference<?> ref) -> typeQNames.add(ref.getQualifiedName()));
+		templateType.descendants(CtTypeReference.class)
+			.filter(ref -> typeSimpleName.equals(ref.getSimpleName()))
+			.forEach(ref -> typeQNames.add(ref.getQualifiedName()));
 		if (typeQNames.size() > 1) {
 			throw new SpoonException("The type parameter " + typeSimpleName + " is ambiguous. It matches multiple types: " + typeQNames);
 		}
@@ -435,6 +434,23 @@ public class PatternBuilder {
 			return typeQNames.iterator().next();
 		}
 		return null;
+	}
+
+	Stream<CtElement> modelRoots() {
+		return patternModel.stream();
+	}
+
+	Stream<CtElement> modelElements() {
+		return modelRoots().flatMap(CtElement::descendants);
+	}
+
+	<T extends CtElement> Stream<T> modelElements(Class<T> type) {
+		return modelElements().filter(type::isInstance).map(type::cast);
+	}
+
+	@Deprecated(since = "11.6.0", forRemoval = true)
+	CtQueryable createPatternQuery() {
+		return new PatternQuery(getFactory().Query(), patternModel);
 	}
 
 	AbstractParameterInfo getParameterInfo(String parameterName) {

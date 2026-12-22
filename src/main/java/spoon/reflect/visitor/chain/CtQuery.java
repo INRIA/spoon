@@ -25,7 +25,10 @@ import java.util.List;
  *
  * <p>Evaluation: A CtQuery is lazily evaluated once {@link CtQuery#list()} or {@link CtQuery#forEach(CtConsumer)} are called.</p>
  *
+ *
+ * @deprecated use the streams returned by {@link spoon.reflect.declaration.CtElement#descendants()} and {@link spoon.reflect.declaration.CtElement#ancestors()} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public interface CtQuery extends CtQueryable {
 
 	/**

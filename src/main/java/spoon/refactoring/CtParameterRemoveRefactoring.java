@@ -27,10 +27,9 @@ import spoon.reflect.declaration.CtParameter;
 import spoon.reflect.reference.CtExecutableReference;
 import spoon.reflect.reference.CtParameterReference;
 import spoon.reflect.visitor.CtAbstractVisitor;
-import spoon.reflect.visitor.chain.CtConsumer;
-import spoon.reflect.visitor.filter.AllMethodsSameSignatureFunction;
 import spoon.reflect.visitor.filter.ExecutableReferenceFilter;
-import spoon.reflect.visitor.filter.ParameterReferenceFunction;
+import spoon.reflect.visitor.filter.Methods;
+import spoon.reflect.visitor.filter.Variables;
 
 /**
  * Removes target {@link CtParameter} from the parent target {@link CtExecutable}
@@ -133,12 +132,7 @@ public class CtParameterRemoveRefactoring implements CtRefactoring {
 		CtExecutable<?> targetExecutable = target.getParent();
 		//all the executables, which belongs to same inheritance tree
 		executables.add(targetExecutable);
-		targetExecutable.map(new AllMethodsSameSignatureFunction()).forEach(new CtConsumer<CtExecutable<?>>() {
-			@Override
-			public void accept(CtExecutable<?> executable) {
-				executables.add(executable);
-			}
-		});
+		Methods.withSameSignature(targetExecutable).forEach(executables::add);
 		targetExecutables = Collections.unmodifiableList(executables);
 	}
 
@@ -152,15 +146,12 @@ public class CtParameterRemoveRefactoring implements CtRefactoring {
 		}
 		//all the invocations, which belongs to same inheritance tree
 		final List<CtInvocation<?>> invocations = new ArrayList<>();
-		target.getFactory().getModel().filterChildren(execRefFilter).forEach(new CtConsumer<CtExecutableReference<?>>() {
-			@Override
-			public void accept(CtExecutableReference<?> t) {
-				CtElement parent = t.getParent();
-				if (parent instanceof CtInvocation<?>) {
-					invocations.add((CtInvocation<?>) parent);
-				} //else ignore other hits, which are not in context of invocation
-			}
-		});
+		for (CtExecutableReference<?> t : target.getFactory().getModel().getElements(execRefFilter)) {
+			CtElement parent = t.getParent();
+			if (parent instanceof CtInvocation<?>) {
+				invocations.add((CtInvocation<?>) parent);
+			} //else ignore other hits, which are not in context of invocation
+		}
 		targetInvocations = Collections.unmodifiableList(invocations);
 	}
 
@@ -172,16 +163,13 @@ public class CtParameterRemoveRefactoring implements CtRefactoring {
 
 	private void checkExecutable(CtExecutable<?> executable) {
 		final CtParameter<?> toBeRemovedParam = executable.getParameters().get(this.parameterIndex);
-		toBeRemovedParam.map(new ParameterReferenceFunction()).forEach(new CtConsumer<CtParameterReference<?>>() {
-			@Override
-			public void accept(CtParameterReference<?> paramRef) {
-				//some parameter uses are acceptable
-				//e.g. parameter in invocation of super of method, which is going to be removed too.
-				if (isAllowedParameterUsage(paramRef)) {
-					return;
-				}
-				createParameterUsedIssue(toBeRemovedParam, paramRef);
+		Variables.references(toBeRemovedParam).map(reference -> (CtParameterReference<?>) reference).forEach(paramRef -> {
+			//some parameter uses are acceptable
+			//e.g. parameter in invocation of super of method, which is going to be removed too.
+			if (isAllowedParameterUsage(paramRef)) {
+				return;
 			}
+			createParameterUsedIssue(toBeRemovedParam, paramRef);
 		});
 	}
 

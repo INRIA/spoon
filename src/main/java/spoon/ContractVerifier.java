@@ -156,7 +156,7 @@ public class ContractVerifier {
 
 	/** checks that there is always one parent, corresponding to the scanning order */
 	public void checkParentContract() {
-		_rootPackage.filterChildren(null).forEach((CtElement elem) -> {
+		_rootPackage.descendants().forEach(elem -> {
 			// there is always one parent
 			assertTrue("no parent for " + elem.getClass() + "-" + elem.getPosition(), elem.isParentInitialized());
 		});
@@ -457,7 +457,7 @@ public class ContractVerifier {
 		Exception dummyException = new Exception("STACK");
 		PrinterHelper problems = new PrinterHelper(_rootPackage.getFactory().getEnvironment());
 		Map<CtElement, Exception> allElements = new IdentityHashMap<>();
-		_rootPackage.filterChildren(null).forEach((CtElement ele) -> {
+		_rootPackage.descendants().forEach(ele -> {
 			//uncomment this line to get stacktrace of real problem. The dummyException is used to avoid OutOfMemoryException
 //			Exception secondStack = new Exception("STACK");
 			Exception secondStack = dummyException;

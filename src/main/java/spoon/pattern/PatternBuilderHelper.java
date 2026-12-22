@@ -125,7 +125,7 @@ public class PatternBuilderHelper {
 	}
 
 	private <T extends CtElement> List<T> getByFilter(Filter<T> filter) {
-		List<T> elements = patternType.filterChildren(filter).list();
+		List<T> elements = patternType.getElements(filter);
 		if (elements == null || elements.isEmpty()) {
 			throw new SpoonException("Element not found in " + patternType.getShortRepresentation());
 		}

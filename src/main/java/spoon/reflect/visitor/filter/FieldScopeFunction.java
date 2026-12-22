@@ -8,6 +8,7 @@
 package spoon.reflect.visitor.filter;
 
 import spoon.reflect.declaration.CtField;
+import spoon.reflect.declaration.CtType;
 import spoon.reflect.declaration.ModifierKind;
 import spoon.reflect.visitor.chain.CtConsumableFunction;
 import spoon.reflect.visitor.chain.CtConsumer;
@@ -28,7 +29,10 @@ import spoon.reflect.visitor.chain.CtConsumer;
  * param.map(new FieldScopeFunction()).forEach(...process result...);
  * }
  * </pre>
+ *
+ * @deprecated use {@link Variables#scope(spoon.reflect.declaration.CtVariable)} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class FieldScopeFunction implements CtConsumableFunction<CtField<?>> {
 
 	public FieldScopeFunction() {
@@ -48,31 +52,25 @@ public class FieldScopeFunction implements CtConsumableFunction<CtField<?>> {
 	}
 	protected void searchForPrivateField(CtField<?> field, CtConsumer<Object> outputConsumer) {
 		//private field can be referred from the scope of current top level type only and children
-		field.getTopLevelType()
-			.filterChildren(null)
-			.forEach(outputConsumer);
+		field.getTopLevelType().descendants().forEach(outputConsumer::accept);
 	}
 	protected void searchForProtectedField(CtField<?> field, CtConsumer<Object> outputConsumer) {
 		//protected field can be referred from the scope of current top level type only and children
+		SubtypeFilter isSubtype = new SubtypeFilter(field.getDeclaringType().getReference());
 		field.getFactory().getModel()
 			//search for all types which inherits from declaring type of this field
-			.filterChildren(new SubtypeFilter(field.getDeclaringType().getReference()))
+			.elements(CtType.class)
+			.filter(type -> isSubtype.matches(type))
 			//visit all elements in scope of these inherited types
-			.filterChildren(null)
-			.forEach(outputConsumer);
+			.flatMap(type -> ((CtType<?>) type).descendants())
+			.forEach(outputConsumer::accept);
 	}
 	protected void searchForPublicField(CtField<?> field, CtConsumer<Object> outputConsumer) {
 		//public field is visible everywhere
-		field.getFactory().getModel()
-			//visit all children of root package
-			.filterChildren(null)
-			.forEach(outputConsumer);
+		field.getFactory().getModel().elements().forEach(outputConsumer::accept);
 	}
 	protected void searchForPackageProtectedField(CtField<?> field, CtConsumer<Object> outputConsumer) {
 		//package protected fields are visible in scope of the package of the top level type of the `field`
-		field.getTopLevelType().getPackage()
-			//visit all children of package, where top level type of the field is declared
-			.filterChildren(null)
-			.forEach(outputConsumer);
+		field.getTopLevelType().getPackage().descendants().forEach(outputConsumer::accept);
 	}
 }

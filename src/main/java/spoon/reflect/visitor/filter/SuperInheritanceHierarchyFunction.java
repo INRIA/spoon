@@ -34,7 +34,10 @@ import java.util.Set;
  * <li>parent class of type
  * <li>goto 1: using  parent class as input type
  * </ol>
+ *
+ * @deprecated use {@link TypeHierarchy#supertypes()} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class SuperInheritanceHierarchyFunction implements CtConsumableFunction<CtTypeInformation>, CtQueryAware {
 	private boolean includingSelf = false;
 	private boolean includingInterfaces = true;

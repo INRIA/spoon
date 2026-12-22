@@ -13,7 +13,7 @@ import spoon.reflect.declaration.ParentNotInitializedException;
 import spoon.reflect.factory.Factory;
 import spoon.reflect.reference.CtLocalVariableReference;
 import spoon.reflect.visitor.CtVisitor;
-import spoon.reflect.visitor.filter.PotentialVariableDeclarationFunction;
+import spoon.reflect.visitor.filter.Variables;
 
 /**
  * An implementation for {@link CtLocalVariableReference}.
@@ -59,7 +59,7 @@ public class CtLocalVariableReferenceImpl<T>
 			// successively iterate through all parents of this reference and
 			// return first result (which must be the closest declaration
 			// respecting visible scope)
-			CtVariable<?> var = map(new PotentialVariableDeclarationFunction(simpleName)).first();
+			CtVariable<?> var = Variables.declarationCandidates(this, simpleName).findFirst().orElse(null);
 			if (var instanceof CtLocalVariable) {
 				return (CtLocalVariable<T>) var;
 			}

@@ -22,14 +22,17 @@ import spoon.reflect.reference.CtCatchVariableReference;
  *   .forEach((CtCatchVariableReference ref)->...process references...);
  * }
  * </pre>
+ *
+ * @deprecated use {@link Variables#references(spoon.reflect.declaration.CtVariable)} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class CatchVariableReferenceFunction extends LocalVariableReferenceFunction {
 
 	public CatchVariableReferenceFunction() {
-		super(CtCatchVariable.class, CtCatchVariableReference.class);
+		super(CtCatchVariable.class);
 	}
 
 	public CatchVariableReferenceFunction(CtCatchVariable<?> catchVariable) {
-		super(CtCatchVariable.class, CtCatchVariableReference.class, catchVariable);
+		super(CtCatchVariable.class, catchVariable);
 	}
 }

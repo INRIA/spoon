@@ -87,8 +87,8 @@ public class InlinedStatementConfigurator {
 	 * @return this to support fluent API
 	 */
 	public InlinedStatementConfigurator inlineIfOrForeachReferringTo(String variableName) {
-		patternBuilder.patternQuery
-			.filterChildren((CtVariableReference varRef) -> variableName.equals(varRef.getSimpleName()))
+		patternBuilder.modelElements(CtVariableReference.class)
+			.filter(varRef -> variableName.equals(varRef.getSimpleName()))
 			.forEach(this::byElement);
 		return this;
 	}

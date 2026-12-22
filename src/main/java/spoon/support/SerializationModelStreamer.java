@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -28,7 +29,6 @@ import spoon.Launcher;
 import spoon.reflect.ModelStreamer;
 import spoon.reflect.declaration.CtElement;
 import spoon.reflect.factory.Factory;
-import spoon.reflect.visitor.Filter;
 
 /**
  * This class provides a regular Java serialization-based implementation of the
@@ -75,17 +75,11 @@ public class SerializationModelStreamer implements ModelStreamer {
 			}
 			ObjectInputStream ois = new ObjectInputStream(in);
 			final Factory f = (Factory) ois.readObject();
-			//create query using factory directly
-			//because any try to call CtElement#map or CtElement#filterChildren will fail on uninitialized factory
-			f.createQuery(f.Module().getAllModules().toArray()).filterChildren(new Filter<CtElement>() {
-				@Override
-				public boolean matches(CtElement e) {
-					e.setFactory(f);
-					// recall that compilation units are not scanned as part of filterChildren
-					e.getPosition().getCompilationUnit().setFactory(f);
-					return false;
-				}
-			}).list();
+			new ArrayList<>(f.Module().getAllModules()).stream().flatMap(CtElement::descendants).forEach(e -> {
+				e.setFactory(f);
+				// recall that compilation units are not scanned as part of descendants
+				e.getPosition().getCompilationUnit().setFactory(f);
+			});
 			return f;
 		} catch (ClassNotFoundException e) {
 			Launcher.LOGGER.error(e.getMessage(), e);

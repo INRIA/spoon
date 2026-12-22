@@ -9,7 +9,10 @@ package spoon.reflect.visitor.chain;
 
 /**
  * Use in {@link CtQuery#failurePolicy(QueryFailurePolicy)} to define how to handle failure
+ *
+ * @deprecated streams are typed, so there is no replacement
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public enum QueryFailurePolicy {
 	/**Throws ClassCastException when output type of previous step cannot be assigned to input type of next step*/
 	FAIL,

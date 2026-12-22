@@ -41,7 +41,6 @@ import spoon.reflect.path.CtRole;
 import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.reference.CtVariableReference;
 import spoon.reflect.visitor.CtVisitor;
-import spoon.reflect.visitor.filter.TypeFilter;
 import spoon.support.DerivedProperty;
 import spoon.support.UnsettableProperty;
 import spoon.support.reflect.CtExtendedModifier;
@@ -148,7 +147,7 @@ public class CtRecordImpl extends CtClassImpl<Object> implements CtRecord {
 		}
 
 		// The entire constructor does not exist in the source, therefore all children are marked as implicit:
-		canonical.filterChildren(new TypeFilter<>(CtElement.class)).forEach((CtElement ctElement) -> {
+		canonical.descendants().forEach(ctElement -> {
 			ctElement.setImplicit(true);
 			// When cloning, like done in getClonedType() for the parameter, it will copy
 			// the source position of the original record component type. When printing

@@ -10,25 +10,23 @@ package spoon.support.visitor;
 import spoon.SpoonException;
 import spoon.reflect.declaration.CtClass;
 import spoon.reflect.declaration.CtElement;
-import spoon.reflect.declaration.CtEnum;
 import spoon.reflect.declaration.CtPackage;
 import spoon.reflect.declaration.CtType;
 import spoon.reflect.declaration.CtTypeInformation;
 import spoon.reflect.declaration.CtTypeParameter;
 import spoon.reflect.reference.CtTypeReference;
-import spoon.reflect.visitor.Filter;
 import spoon.reflect.visitor.chain.CtConsumer;
-import spoon.reflect.visitor.chain.CtQuery;
 import spoon.reflect.visitor.chain.CtScannerListener;
 import spoon.reflect.visitor.chain.ScanningMode;
-import spoon.reflect.visitor.filter.CtScannerFunction;
-import spoon.reflect.visitor.filter.SuperInheritanceHierarchyFunction;
-import spoon.reflect.visitor.filter.TypeFilter;
+import spoon.reflect.visitor.filter.TypeHierarchy;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Expects a {@link CtPackage} as input
@@ -104,7 +102,18 @@ public class SubInheritanceHierarchyResolver {
 	 * 	If this method is called again with same input and configuration, nothing in sent to outputConsumer
 	 * @param outputConsumer the consumer for found sub types
 	 */
+	@SuppressWarnings("unchecked")
 	public <T extends CtType<?>> void forEachSubTypeInPackage(final CtConsumer<T> outputConsumer) {
+		subTypesInPackage().forEach(type -> outputConsumer.accept((T) type));
+	}
+
+	/**
+	 * Returns all sub types of the added super types which are in the input package, as described in {@link #forEachSubTypeInPackage(CtConsumer)}.
+	 * Found sub types are remembered as super types when the stream is consumed.
+	 *
+	 * @return a lazy, sequential stream of sub types
+	 */
+	public Stream<CtType<?>> subTypesInPackage() {
 		/*
 		 * Set of qualified names of all visited types, independent on whether they are sub types or not.
 		 */
@@ -115,105 +124,87 @@ public class SubInheritanceHierarchyResolver {
 		 */
 		final Deque<CtTypeReference<?>> currentSubTypes = new ArrayDeque<>();
 		//algorithm
-		//1) query step: scan input package for sub classes and sub interfaces
-		final CtQuery q = inputPackage.map(new CtScannerFunction());
-		//2) query step: visit only required CtTypes
-		if (includingInterfaces) {
-			//the client is interested in sub inheritance hierarchy of interfaces too. Check interfaces, classes, enums, Annotations, but not CtTypeParameters.
-			q.select(typeFilter);
-		} else {
-			//the client is not interested in sub inheritance hierarchy of interfaces. Check only classes and enums.
-			q.select(classFilter);
-		}
+		//1) scan input package for sub classes and sub interfaces
+		//2) visit only required CtTypes
+		//if the client is not interested in sub inheritance hierarchy of interfaces, then check only classes and enums, but never CtTypeParameters.
+		final Class<?> candidateClass = includingInterfaces ? CtType.class : CtClass.class;
+		final boolean visitSuperInterfaces = hasSuperInterface;
+		final List<CtType<?>> foundSubTypes = new ArrayList<>();
 		/*
-		 * 3) query step: for each found CtType, visit it's super inheritance hierarchy and search there for a type which is equal to one of targetSuperTypes.
+		 * listen for types in super inheritance hierarchy
+		 * 1) to collect `currentSubTypes`
+		 * 2) to check if we have already found a targetSuperType
+		 * 3) if found then add `currentSubTypes` to `foundSubTypes` and skip visiting of further super types
+		 */
+		final CtScannerListener listener = new CtScannerListener() {
+			@Override
+			public ScanningMode enter(CtElement element) {
+				final CtTypeReference<?> typeRef = (CtTypeReference<?>) element;
+				String qName = typeRef.getQualifiedName();
+				if (targetSuperTypes.contains(qName)) {
+					/*
+					 * FOUND! we are in super inheritance hierarchy, which extends from an searched super type(s).
+					 * All `currentSubTypes` are sub types of searched super type
+					 */
+					while (!currentSubTypes.isEmpty()) {
+						final CtTypeReference<?> currentTypeRef  = currentSubTypes.pop();
+						String currentQName = currentTypeRef.getQualifiedName();
+						/*
+						 * Return them and add then as targetSuperTypes too, to perform faster with detection of next sub types.
+						 */
+						if (!targetSuperTypes.contains(currentQName)) {
+							targetSuperTypes.add(currentQName);
+							foundSubTypes.add(currentTypeRef.getTypeDeclaration());
+						}
+					}
+					//we do not have to go deeper into super inheritance hierarchy. Skip visiting of further super types
+					//but continue visiting of siblings (do not terminate query)
+					return ScanningMode.SKIP_ALL;
+				}
+				if (!allVisitedTypeNames.add(qName)) {
+					/*
+					 * this type was already visited, by another way. So it is not sub type of `targetSuperTypes`.
+					 * Stop visiting it's inheritance hierarchy.
+					 */
+					return ScanningMode.SKIP_ALL;
+				}
+				/*
+				 * This type was not visited yet.
+				 * We still do not know whether this type is a sub type of any target super type(s)
+				 * continue searching in super inheritance hierarchy
+				 */
+				currentSubTypes.push(typeRef);
+				return ScanningMode.NORMAL;
+			}
+			@Override
+			public void exit(CtElement element) {
+				CtTypeInformation type = (CtTypeInformation) element;
+				if (!currentSubTypes.isEmpty()) {
+					//remove current type, which is not a sub type of targetSuperTypes from the currentSubTypes
+					CtTypeInformation stackType = currentSubTypes.pop();
+					if (stackType != type) {
+						//the enter/exit was not called consistently. There is a bug in TypeHierarchy
+						throw new SpoonException("CtScannerListener#exit was not called after enter.");
+					}
+				}
+			}
+		};
+		/*
+		 * 3) for each found CtType, visit it's super inheritance hierarchy and search there for a type which is equal to one of targetSuperTypes.
 		 * If found then all sub types in hierarchy (variable `currentSubTypes`) are sub types of targetSuperTypes. So return them
 		 */
-		q.map(new SuperInheritanceHierarchyFunction()
-			//if there is any interface between `targetSuperTypes`, then we have to check superInterfaces too
-			.includingInterfaces(hasSuperInterface)
-			.failOnClassNotFound(failOnClassNotFound)
-			/*
-			 * listen for types in super inheritance hierarchy
-			 * 1) to collect `currentSubTypes`
-			 * 2) to check if we have already found a targetSuperType
-			 * 3) if found then send `currentSubTypes` to `outputConsumer` and skip visiting of further super types
-			 */
-			.setListener(new CtScannerListener() {
-				@Override
-				public ScanningMode enter(CtElement element) {
-					final CtTypeReference<?> typeRef = (CtTypeReference<?>) element;
-					String qName = typeRef.getQualifiedName();
-					if (targetSuperTypes.contains(qName)) {
-						/*
-						 * FOUND! we are in super inheritance hierarchy, which extends from an searched super type(s).
-						 * All `currentSubTypes` are sub types of searched super type
-						 */
-						while (!currentSubTypes.isEmpty()) {
-							final CtTypeReference<?> currentTypeRef  = currentSubTypes.pop();
-							String currentQName = currentTypeRef.getQualifiedName();
-							/*
-							 * Send them to outputConsumer and add then as targetSuperTypes too, to perform faster with detection of next sub types.
-							 */
-							if (!targetSuperTypes.contains(currentQName)) {
-								targetSuperTypes.add(currentQName);
-								outputConsumer.accept((T) currentTypeRef.getTypeDeclaration());
-							}
-						}
-						//we do not have to go deeper into super inheritance hierarchy. Skip visiting of further super types
-						//but continue visiting of siblings (do not terminate query)
-						return ScanningMode.SKIP_ALL;
-					}
-					if (!allVisitedTypeNames.add(qName)) {
-						/*
-						 * this type was already visited, by another way. So it is not sub type of `targetSuperTypes`.
-						 * Stop visiting it's inheritance hierarchy.
-						 */
-						return ScanningMode.SKIP_ALL;
-					}
-					/*
-					 * This type was not visited yet.
-					 * We still do not know whether this type is a sub type of any target super type(s)
-					 * continue searching in super inheritance hierarchy
-					 */
-					currentSubTypes.push(typeRef);
-					return ScanningMode.NORMAL;
-				}
-				@Override
-				public void exit(CtElement element) {
-					CtTypeInformation type = (CtTypeInformation) element;
-					if (!currentSubTypes.isEmpty()) {
-						//remove current type, which is not a sub type of targetSuperTypes from the currentSubTypes
-						CtTypeInformation stackType = currentSubTypes.pop();
-						if (stackType != type) {
-							//the enter/exit was not called consistently. There is a bug in SuperInheritanceHierarchyFunction
-							throw new SpoonException("CtScannerListener#exit was not called after enter.");
-						}
-					}
-				}
-			})
-		).forEach(new CtConsumer<CtType<?>>() {
-			@Override
-			public void accept(CtType<?> type) {
-				//we do not care about types visited by query `q`.
-				//the result of whole mapping function was already produced by `sendResult` call
-				//but we have to consume all these results to let query running
-			}
-		});
+		return inputPackage.descendants(CtType.class)
+			.filter(type -> candidateClass.isInstance(type) && !(type instanceof CtTypeParameter))
+			.flatMap(type -> {
+				foundSubTypes.clear();
+				TypeHierarchy.of(type)
+					//if there is any interface between `targetSuperTypes`, then we have to check superInterfaces too
+					.includingInterfaces(visitSuperInterfaces)
+					.failOnClassNotFound(failOnClassNotFound)
+					.listener(listener)
+					.supertypes()
+					.forEach(superType -> { });
+				return new ArrayList<>(foundSubTypes).stream();
+			});
 	}
-
-	/**
-	 * accept all {@link CtType} excluding {@link CtTypeParameter}
-	 */
-	private static final Filter<CtType<?>> typeFilter = new Filter<CtType<?>>() {
-		@Override
-		public boolean matches(CtType<?> type) {
-			return !(type instanceof CtTypeParameter);
-		}
-	};
-
-	/**
-	 * Accept all {@link CtClass}, {@link CtEnum}
-	 */
-	private static final Filter<CtClass<?>> classFilter = new TypeFilter<>(CtClass.class);
 }

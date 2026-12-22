@@ -31,7 +31,10 @@ import spoon.reflect.visitor.chain.CtConsumer;
  * <li>CtParameter - method parameter
  * <li>CtCatchVariable - try-catch variable
  * </ul>
+ *
+ * @deprecated use {@link Variables#references(spoon.reflect.declaration.CtVariable)} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class VariableReferenceFunction implements CtConsumableFunction<CtElement> {
 
 	protected final Visitor visitor = new Visitor();

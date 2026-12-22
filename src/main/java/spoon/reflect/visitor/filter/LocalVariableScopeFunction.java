@@ -8,8 +8,6 @@
 package spoon.reflect.visitor.filter;
 
 import spoon.reflect.code.CtLocalVariable;
-import spoon.reflect.declaration.CtElement;
-import spoon.reflect.visitor.Filter;
 import spoon.reflect.visitor.chain.CtConsumableFunction;
 import spoon.reflect.visitor.chain.CtConsumer;
 import spoon.reflect.visitor.chain.CtScannerListener;
@@ -30,7 +28,10 @@ import spoon.reflect.visitor.chain.CtScannerListener;
  * var.map(new LocalVariableScopeFunction()).forEach(...process result...);
  * }
  * </pre>
+ *
+ * @deprecated use {@link Variables#scope(spoon.reflect.declaration.CtVariable)} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class LocalVariableScopeFunction implements CtConsumableFunction<CtLocalVariable<?>> {
 	private final CtScannerListener listener;
 
@@ -44,16 +45,6 @@ public class LocalVariableScopeFunction implements CtConsumableFunction<CtLocalV
 
 	@Override
 	public void apply(final CtLocalVariable<?> localVariable, CtConsumer<Object> outputConsumer) {
-		localVariable
-			.map(new SiblingsFunction().mode(SiblingsFunction.Mode.NEXT).includingSelf(true))
-			.map(new CtScannerFunction().setListener(this.listener))
-			.select(new Filter<CtElement>() {
-				@Override
-				public boolean matches(CtElement element) {
-					//ignore localVariable itself
-					return localVariable != element;
-				}
-			})
-			.forEach(outputConsumer);
+		Variables.scope(localVariable, listener).forEach(outputConsumer::accept);
 	}
 }
