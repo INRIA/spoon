@@ -470,7 +470,7 @@ public class VisitorPartialEvaluator extends CtScanner implements PartialEvaluat
 	private List<CtStatement> evaluateForStatements(List<CtStatement> statements) {
 		List<CtStatement> evaluated = new ArrayList<>(statements.size());
 		for (CtStatement statement : statements) {
-			CtElement result = evaluate(statement);
+			CtElement result = this.<CtElement>evaluate(statement);
 			// An invocation may fold to a literal, which is not a valid statement in a loop header.
 			evaluated.add(result instanceof CtStatement ? (CtStatement) result : statement.clone());
 		}
