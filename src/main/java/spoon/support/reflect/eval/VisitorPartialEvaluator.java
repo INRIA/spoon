@@ -452,29 +452,29 @@ public class VisitorPartialEvaluator extends CtScanner implements PartialEvaluat
 
 	@Override
 	public void visitCtFor(CtFor forLoop) {
-
-		// Evaluate forInit
-		List<CtStatement> lst = forLoop.getForInit();
-		for (CtStatement s : new ArrayList<>(lst)) { // copying the list to avoid ConcurrentModificationException
-			CtStatement evaluateStatement = evaluate(s);
-			if (evaluateStatement != null) {
-				forLoop.addForInit(evaluateStatement);
-			}
+		CtFor loop = forLoop.clone();
+		if (forLoop.isParentInitialized()) {
+			loop.setParent(forLoop.getParent());
 		}
+		loop.setForInit(evaluateForStatements(loop.getForInit()));
+		loop.setExpression(evaluate(loop.getExpression()));
+		loop.setForUpdate(evaluateForStatements(loop.getForUpdate()));
 
-		// Evaluate Expression
-		forLoop.setExpression(evaluate(forLoop.getExpression()));
+		// The loop may never run, so a return or throw in its body does not end the enclosing block.
+		boolean previousFlowEnded = flowEnded;
+		loop.setBody(evaluate(loop.getBody()));
+		flowEnded = previousFlowEnded;
+		setResult(loop);
+	}
 
-		// Evaluate forUpdate
-		lst = forLoop.getForUpdate();
-		for (CtStatement s : new ArrayList<>(lst)) { // copying the list to avoid ConcurrentModificationException
-			CtStatement evaluateStatement = evaluate(s);
-			if (evaluateStatement != null) {
-				forLoop.addForUpdate(evaluateStatement);
-			}
+	private List<CtStatement> evaluateForStatements(List<CtStatement> statements) {
+		List<CtStatement> evaluated = new ArrayList<>(statements.size());
+		for (CtStatement statement : statements) {
+			CtElement result = this.<CtElement>evaluate(statement);
+			// An invocation may fold to a literal, which is not a valid statement in a loop header.
+			evaluated.add(result instanceof CtStatement ? (CtStatement) result : statement.clone());
 		}
-
-		setResult(forLoop.clone());
+		return evaluated;
 	}
 
 	@Override
