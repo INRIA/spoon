@@ -610,6 +610,66 @@ public class TestSniperPrinter {
 	}
 
 	@Test
+	@GitHubIssue(issueNumber = 6994, fixed = true)
+	public void testSniperPreservesWildcardImportAsOnlyImport() throws IOException {
+		// contract: sniper printing of an unchanged compilation unit whose only import is a
+		// non-static wildcard import keeps that import. The imported package is visible through
+		// the source classpath only (it is neither a package of the compiled sources nor a
+		// package already loaded in the JVM), and the import used to be silently dropped,
+		// producing uncompilable output. See #6994.
+
+		Launcher launcher = createLauncherWithSniperPrinterInFullClasspathMode("./src/test/resources/folderWithJar/jarFile.jar");
+		launcher.addInputResource(getResourcePath("sniperPrinter.WildcardImportOnly"));
+		launcher.buildModel();
+		CtType<?> type = launcher.getFactory().Type().get("sniperPrinter.WildcardImportOnly");
+
+		String printed = launcher.getEnvironment().createPrettyPrinter().printTypes(type);
+
+		assertThat(printed, containsString("import spoon.test.reference.*;"));
+		assertEquals(fileAsString(getResourcePath("sniperPrinter.WildcardImportOnly"), StandardCharsets.UTF_8), printed);
+	}
+
+	@Test
+	@GitHubIssue(issueNumber = 6994, fixed = true)
+	public void testSniperPreservesWildcardImportBetweenOtherImports() throws IOException {
+		// contract: sniper printing of an unchanged compilation unit preserves a non-static
+		// wildcard import that sits between two other imports, without throwing. The wildcard
+		// import used to be dropped from the model while its tokens stayed in the source
+		// fragment tree, which made the printer throw an IllegalStateException when it met a
+		// collection fragment of unknown modification status. See #6994.
+
+		Launcher launcher = createLauncherWithSniperPrinterInFullClasspathMode("./src/test/resources/folderWithJar/jarFile.jar");
+		launcher.addInputResource(getResourcePath("sniperPrinter.WildcardImportBetweenImports"));
+		launcher.buildModel();
+		CtType<?> type = launcher.getFactory().Type().get("sniperPrinter.WildcardImportBetweenImports");
+
+		String printed = launcher.getEnvironment().createPrettyPrinter().printTypes(type);
+
+		assertThat(printed, containsString("import java.util.List;"));
+		assertThat(printed, containsString("import spoon.test.reference.*;"));
+		assertThat(printed, containsString("import java.util.Map;"));
+		assertEquals(fileAsString(getResourcePath("sniperPrinter.WildcardImportBetweenImports"), StandardCharsets.UTF_8), printed);
+	}
+
+	@Test
+	@GitHubIssue(issueNumber = 6994, fixed = true)
+	public void testSniperPreservesWildcardImportOfJdkPackageNotYetLoadedInJvm() throws IOException {
+		// contract: a non-static wildcard import of a standard library package that has not
+		// been loaded into the JVM yet (so it is unknown to Package#getPackages()) is resolved
+		// from the compilation classpath and preserved by the sniper printer. See #6994.
+
+		Launcher launcher = createLauncherWithSniperPrinterInFullClasspathMode();
+		launcher.addInputResource(getResourcePath("sniperPrinter.WildcardImportOfJdkPackage"));
+		launcher.buildModel();
+		CtType<?> type = launcher.getFactory().Type().get("sniperPrinter.WildcardImportOfJdkPackage");
+
+		String printed = launcher.getEnvironment().createPrettyPrinter().printTypes(type);
+
+		assertThat(printed, containsString("import javax.naming.spi.*;"));
+		assertEquals(fileAsString(getResourcePath("sniperPrinter.WildcardImportOfJdkPackage"), StandardCharsets.UTF_8), printed);
+	}
+
+	@Test
 	public void testAddedElementsIndentedWithAppropriateIndentationStyle() {
 		// contract: added elements in a source file should be indented with the same style of
 		// indentation as in the rest of the file
@@ -1065,6 +1125,20 @@ public class TestSniperPrinter {
 
 	private static Launcher createLauncherWithSniperPrinter() {
 		Launcher launcher = new Launcher();
+		launcher.getEnvironment().setPrettyPrinterCreator(() -> {
+			return new SniperJavaPrettyPrinter(launcher.getEnvironment());
+		});
+		return launcher;
+	}
+
+	/**
+	 * Creates a launcher which sniper-prints and resolves types on the given classpath,
+	 * like a full-classpath mode (noclasspath disabled) analysis does.
+	 */
+	private static Launcher createLauncherWithSniperPrinterInFullClasspathMode(String... sourceClasspath) {
+		Launcher launcher = new Launcher();
+		launcher.getEnvironment().setNoClasspath(false);
+		launcher.getEnvironment().setSourceClasspath(sourceClasspath);
 		launcher.getEnvironment().setPrettyPrinterCreator(() -> {
 			return new SniperJavaPrettyPrinter(launcher.getEnvironment());
 		});
