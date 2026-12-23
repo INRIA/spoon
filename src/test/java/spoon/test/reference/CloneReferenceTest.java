@@ -23,13 +23,17 @@ import java.util.function.Predicate;
 
 import org.junit.jupiter.api.Test;
 import spoon.Launcher;
+import spoon.reflect.code.CtComment;
 import spoon.reflect.declaration.CtClass;
 import spoon.reflect.declaration.CtElement;
 import spoon.reflect.declaration.CtField;
 import spoon.reflect.declaration.CtVariable;
+import spoon.reflect.factory.Factory;
+import spoon.reflect.reference.CtFieldReference;
 import spoon.reflect.reference.CtVariableReference;
 import spoon.reflect.visitor.CtScanner;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
@@ -94,6 +98,22 @@ public class CloneReferenceTest {
         assertNotSame(var1, var2);
         assertSame(var2, oldVar1);
         assertSame(var1.getParent(CtClass.class), b);
+    }
+
+    @Test
+    void testAddingCommentToFieldReferenceDoesNotChangeTheModel() {
+        // contract: field references ignore comments passed to addComment, just as with setComments
+        Factory factory = new Launcher().getFactory();
+        CtFieldReference<?> reference = factory.Core().createFieldReference();
+        reference.setSimpleName("field");
+        CtComment comment = factory.createComment();
+        comment.setContent("comment");
+
+        CtElement result = reference.addComment(comment);
+        assertThat(result).isSameAs(reference);
+        assertThat(reference.getComments()).isEmpty();
+        assertThat(comment.isParentInitialized()).isFalse();
+        assertThat(reference.clone()).isEqualTo(reference);
     }
 
     class Finder<T> extends CtScanner {
