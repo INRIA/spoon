@@ -21,14 +21,13 @@ import spoon.reflect.declaration.CtMethod;
 import spoon.reflect.declaration.CtNamedElement;
 import spoon.reflect.declaration.CtPackage;
 import spoon.reflect.declaration.CtType;
-import spoon.reflect.declaration.CtTypeMember;
 import spoon.reflect.reference.CtExecutableReference;
 import spoon.reflect.reference.CtFieldReference;
 import spoon.reflect.reference.CtModuleReference;
 import spoon.reflect.reference.CtPackageReference;
 import spoon.reflect.reference.CtTypeMemberWildcardImportReference;
 import spoon.reflect.reference.CtTypeReference;
-import spoon.reflect.visitor.filter.AllTypeMembersFunction;
+import spoon.reflect.visitor.filter.TypeHierarchy;
 
 /**
  * Represents a lexical scope of a type, with all accessible fields, nested type names and method names
@@ -77,7 +76,7 @@ class TypeNameScope extends NameScopeImpl {
 			typesByName = new HashMap<>();
 			methodsByName = new HashMap<>();
 			CtType<?> type = (CtType<?>) getScopeElement();
-			type.map(new AllTypeMembersFunction().setMode(AllTypeMembersFunction.Mode.SKIP_PRIVATE)).forEach((CtTypeMember typeMember) -> {
+			TypeHierarchy.of(type).includingInheritedPrivateMembers(false).members().forEach(typeMember -> {
 				//the local members are visited first. Then members of super types/interfaces
 				if (typeMember instanceof CtField) {
 					putIfNotExists(fieldsByName, (CtField<?>) typeMember);
@@ -151,7 +150,7 @@ class TypeNameScope extends NameScopeImpl {
 				@Override
 				public <T> void visitAllStaticMembersImport(CtTypeMemberWildcardImportReference typeReference) {
 					CtType<?> type = typeReference.getDeclaration();
-					type.map(new AllTypeMembersFunction().setMode(AllTypeMembersFunction.Mode.SKIP_PRIVATE)).forEach((CtTypeMember typeMember) -> {
+					TypeHierarchy.of(type).includingInheritedPrivateMembers(false).members().forEach(typeMember -> {
 						if (typeMember.isStatic() && typeRef.canAccess(typeMember)) {
 							if (typeMember instanceof CtField) {
 								putIfNotExists(fieldsByName, typeMember);

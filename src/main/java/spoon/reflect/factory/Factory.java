@@ -178,7 +178,12 @@ public interface Factory {
 	/** Access to {@link ConstructorFactory} subfactory */
 	ConstructorFactory Constructor();
 
-	/** Access to {@link QueryFactory} subfactory */
+	/**
+	 * Access to {@link QueryFactory} subfactory
+	 *
+	 * @deprecated use {@link spoon.reflect.declaration.CtElement#descendants()} instead
+	 */
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	QueryFactory Query();
 
 	/** Access to {@link ModuleFactory} subfactory for Java 9 modules */
@@ -857,22 +862,30 @@ public interface Factory {
 
 	/**
 	 *  @see QueryFactory#createQuery()
+	 * @deprecated use {@link spoon.reflect.declaration.CtElement#descendants()} instead
 	 */
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	CtQuery createQuery();
 
 	/**
 	 *  @see QueryFactory#createQuery(Object)
+	 * @deprecated use {@link spoon.reflect.declaration.CtElement#descendants()} instead
 	 */
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	CtQuery createQuery(Object input);
 
 	/**
 	 * @see QueryFactory#createQuery(Object...)
+	 * @deprecated use {@link spoon.reflect.declaration.CtElement#descendants()} instead
 	 */
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	CtQuery createQuery(Object... input);
 
 	/**
 	 * @see QueryFactory#createQuery(Iterable)
+	 * @deprecated use {@link spoon.reflect.declaration.CtElement#descendants()} instead
 	 */
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	CtQuery createQuery(Iterable<?> input);
 
 	/**

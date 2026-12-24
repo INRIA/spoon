@@ -10,7 +10,6 @@ package spoon.support.visitor;
 import org.jspecify.annotations.Nullable;
 import spoon.SpoonException;
 import spoon.reflect.declaration.CtConstructor;
-import spoon.reflect.declaration.CtElement;
 import spoon.reflect.declaration.CtExecutable;
 import spoon.reflect.declaration.CtFormalTypeDeclarer;
 import spoon.reflect.declaration.CtMethod;
@@ -22,9 +21,8 @@ import spoon.reflect.declaration.ModifierKind;
 import spoon.reflect.reference.CtTypeParameterReference;
 import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.reference.CtWildcardReference;
-import spoon.reflect.visitor.chain.CtConsumer;
 import spoon.reflect.visitor.chain.ScanningMode;
-import spoon.reflect.visitor.filter.SuperInheritanceHierarchyFunction;
+import spoon.reflect.visitor.filter.TypeHierarchy;
 import spoon.support.SpoonClassNotFoundException;
 
 import java.util.ArrayList;
@@ -188,53 +186,49 @@ public class ClassTypingContext extends AbstractTypingContext {
 		/*
 		 * visit super inheritance class hierarchy of lastResolve type of level of `type` to found its actual type arguments.
 		 */
-		((CtElement) lastResolvedSuperclass).map(new SuperInheritanceHierarchyFunction()
+		TypeHierarchy.of(lastResolvedSuperclass)
 				.interfacesExtendObject(true)
-				.includingSelf(false)
-				.returnTypeReferences(true)
-				.setListener(listener))
-		.forEach(new CtConsumer<CtTypeReference<?>>() {
-			@Override
-			public void accept(CtTypeReference<?> typeRef) {
-				/*
-				 * typeRef is a reference from subtype to super type.
-				 * It contains actual type arguments in scope of subtype,
-				 * which are going to be substituted as arguments to formal type parameters of super type
-				 */
-				String superTypeQualifiedName = typeRef.getQualifiedName();
-				List<CtTypeReference<?>> actualTypeArguments = typeRef.getActualTypeArguments();
-				if (actualTypeArguments.isEmpty()) {
-					//maybe they are not set - check whether type declares some generic parameters
-					List<CtTypeParameter> typeParams;
-					CtType<?> type = typeRef.getTypeDeclaration();
-					if (type != null) {
-						typeParams = type.getFormalCtTypeParameters();
+				.listener(listener)
+				.supertypeReferences()
+		.forEach(superTypeRef -> {
+			/*
+			 * superTypeRef is a reference from subtype to super type.
+			 * It contains actual type arguments in scope of subtype,
+			 * which are going to be substituted as arguments to formal type parameters of super type
+			 */
+			String superTypeQualifiedName = superTypeRef.getQualifiedName();
+			List<CtTypeReference<?>> actualTypeArguments = superTypeRef.getActualTypeArguments();
+			if (actualTypeArguments.isEmpty()) {
+				//maybe they are not set - check whether type declares some generic parameters
+				List<CtTypeParameter> typeParams;
+				CtType<?> type = superTypeRef.getTypeDeclaration();
+				if (type != null) {
+					typeParams = type.getFormalCtTypeParameters();
+				} else {
+					// not in classpath
+					if (superTypeRef.getFactory().getEnvironment().getNoClasspath()) {
+						typeParams = Collections.emptyList();
 					} else {
-						// not in classpath
-						if (typeRef.getFactory().getEnvironment().getNoClasspath()) {
-							typeParams = Collections.emptyList();
-						} else {
-							throw new SpoonClassNotFoundException(typeRef.getQualifiedName() + " cannot be found in the sourcepath or classpath");
-						}
-					}
-					if (!typeParams.isEmpty()) {
-						//yes, there are generic type parameters. Reference should use actualTypeArguments computed from their bounds
-						actualTypeArguments = new ArrayList<>(typeParams.size());
-						for (CtTypeParameter typeParam : typeParams) {
-							actualTypeArguments.add(typeParam.getTypeErasure());
-						}
+						throw new SpoonClassNotFoundException(superTypeRef.getQualifiedName() + " cannot be found in the sourcepath or classpath");
 					}
 				}
-				List<CtTypeReference<?>> superTypeActualTypeArgumentsResolvedFromSubType = resolveTypeParameters(actualTypeArguments);
-				//Remember actual type arguments of `type`
-				typeToArguments.put(superTypeQualifiedName, superTypeActualTypeArgumentsResolvedFromSubType);
-				if (typeQualifiedName.equals(superTypeQualifiedName)) {
-					/*
-					 * we have found actual type arguments of input `type`
-					 * We can finish. But only after all interfaces of last visited class are processed too
-					 */
-					listener.foundArguments = superTypeActualTypeArgumentsResolvedFromSubType;
+				if (!typeParams.isEmpty()) {
+					//yes, there are generic type parameters. Reference should use actualTypeArguments computed from their bounds
+					actualTypeArguments = new ArrayList<>(typeParams.size());
+					for (CtTypeParameter typeParam : typeParams) {
+						actualTypeArguments.add(typeParam.getTypeErasure());
+					}
 				}
+			}
+			List<CtTypeReference<?>> superTypeActualTypeArgumentsResolvedFromSubType = resolveTypeParameters(actualTypeArguments);
+			//Remember actual type arguments of `type`
+			typeToArguments.put(superTypeQualifiedName, superTypeActualTypeArgumentsResolvedFromSubType);
+			if (typeQualifiedName.equals(superTypeQualifiedName)) {
+				/*
+				 * we have found actual type arguments of input `type`
+				 * We can finish. But only after all interfaces of last visited class are processed too
+				 */
+				listener.foundArguments = superTypeActualTypeArgumentsResolvedFromSubType;
 			}
 		});
 		if (listener.foundArguments == null) {
@@ -422,16 +416,19 @@ public class ClassTypingContext extends AbstractTypingContext {
 	 * - each interface of super inheritance hierarchy is visited only once
 	 * - the scanning of super inheritance hierarchy early stops when we have found
 	 */
-	private class HierarchyListener extends SuperInheritanceHierarchyFunction.DistinctTypeListener {
+	private class HierarchyListener implements TypeHierarchy.Listener {
 		List<CtTypeReference<?>> foundArguments;
-		HierarchyListener(Set<String> visitedSet) {
-			super(visitedSet);
+		private final Set<String> visitedTypeNames;
+
+		HierarchyListener(Set<String> visitedTypeNames) {
+			this.visitedTypeNames = visitedTypeNames;
 		}
+
 		@Override
 		public ScanningMode enter(CtTypeReference<?> typeRef, boolean isClass) {
 			if (isClass) {
 				/*
-				 * test foundArguments and skip all before call of super.enter,
+				 * test foundArguments and skip all before registering the type,
 				 * which would add that not visited type into visitedSet
 				 */
 				if (foundArguments != null) {
@@ -446,10 +443,9 @@ public class ClassTypingContext extends AbstractTypingContext {
 				 */
 				lastResolvedSuperclass = typeRef;
 			}
-			ScanningMode mode = super.enter(typeRef);
-			if (mode == ScanningMode.SKIP_ALL) {
+			if (!visitedTypeNames.add(typeRef.getQualifiedName())) {
 				//this interface was already visited. Do not visit it again
-				return mode;
+				return ScanningMode.SKIP_ALL;
 			}
 			//this type was not visited yet. Visit it normally
 			return ScanningMode.NORMAL;

@@ -12,7 +12,10 @@ import spoon.reflect.visitor.chain.CtQueryImpl;
 
 /**
  * A factory to create some queries on the Spoon metamodel.
+ *
+ * @deprecated use the streams returned by {@link spoon.reflect.declaration.CtElement#descendants()} and {@link spoon.reflect.CtModel#elements()} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class QueryFactory extends SubFactory {
 
 	/**

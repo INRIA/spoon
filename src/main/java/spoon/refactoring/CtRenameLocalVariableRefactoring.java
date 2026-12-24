@@ -8,7 +8,9 @@
 package spoon.refactoring;
 
 import java.util.Collection;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import spoon.SpoonException;
 import spoon.reflect.code.CtCatchVariable;
@@ -19,20 +21,11 @@ import spoon.reflect.declaration.CtParameter;
 import spoon.reflect.declaration.CtType;
 import spoon.reflect.declaration.CtVariable;
 import spoon.reflect.reference.CtFieldReference;
-import spoon.reflect.reference.CtLocalVariableReference;
-import spoon.reflect.reference.CtReference;
 import spoon.reflect.reference.CtVariableReference;
-import spoon.reflect.visitor.Filter;
-import spoon.reflect.visitor.chain.CtConsumer;
-import spoon.reflect.visitor.chain.CtQueryable;
 import spoon.reflect.visitor.chain.CtScannerListener;
 import spoon.reflect.visitor.chain.ScanningMode;
-import spoon.reflect.visitor.filter.LocalVariableReferenceFunction;
-import spoon.reflect.visitor.filter.LocalVariableScopeFunction;
-import spoon.reflect.visitor.filter.PotentialVariableDeclarationFunction;
-import spoon.reflect.visitor.filter.SiblingsFunction;
-import spoon.reflect.visitor.filter.SiblingsFunction.Mode;
-import spoon.reflect.visitor.filter.VariableReferenceFunction;
+import spoon.reflect.visitor.filter.Siblings;
+import spoon.reflect.visitor.filter.Variables;
 
 /**
  * Spoon model refactoring function which renames `target` local variable to `newName`<br>
@@ -60,12 +53,7 @@ public class CtRenameLocalVariableRefactoring extends AbstractRenameRefactoring<
 
 	@Override
 	protected void refactorNoCheck() {
-		getTarget().map(new VariableReferenceFunction()).forEach(new CtConsumer<CtReference>() {
-			@Override
-			public void accept(CtReference t) {
-				t.setSimpleName(newName);
-			}
-		});
+		Variables.references(getTarget()).forEach(reference -> reference.setSimpleName(newName));
 		target.setSimpleName(newName);
 	}
 
@@ -114,8 +102,7 @@ public class CtRenameLocalVariableRefactoring extends AbstractRenameRefactoring<
 		 * 1) target variable would shadow before declared variable (parameter, localVariable, catchVariable)
 		 * --------------------------------------------------------------------------------------------------
 		 */
-		PotentialVariableDeclarationFunction potentialDeclarationFnc = new PotentialVariableDeclarationFunction(newName);
-		CtVariable<?> var = getTarget().map(potentialDeclarationFnc).first();
+		CtVariable<?> var = Variables.declarationCandidates(getTarget(), newName).findFirst().orElse(null);
 		if (var != null) {
 			if (var instanceof CtField) {
 				/*
@@ -123,16 +110,17 @@ public class CtRenameLocalVariableRefactoring extends AbstractRenameRefactoring<
 				 * It is not problem, because variables can hide field declaration.
 				 * Do nothing - OK
 				 */
-			} else if (potentialDeclarationFnc.isTypeOnTheWay()) {
+			} else if (isLocalClassBetween(var, getTarget())) {
 				/*
 				 * There is a local class declaration between future variable reference and variable declaration `var`.
 				 * The found variable declaration `var` can be hidden by target variable with newName
 				 * as long as there is no reference to `var` in visibility scope of the target variable.
 				 * So search for such `var` reference now
 				 */
-				CtVariableReference<?> shadowedVar = target
-						.map(new SiblingsFunction().includingSelf(true).mode(Mode.NEXT))
-						.map(new VariableReferenceFunction(var)).first();
+				CtVariableReference<?> shadowedVar = Siblings.selfAndNext(target)
+						.flatMap(searchScope -> Variables.references(var, searchScope))
+						.findFirst()
+						.orElse(null);
 				if (shadowedVar != null) {
 					//found variable reference, which would be shadowed by variable after rename.
 					createNameConflictIssue(var, shadowedVar);
@@ -154,15 +142,15 @@ public class CtRenameLocalVariableRefactoring extends AbstractRenameRefactoring<
 		 * ---------------------------------------------------------
 		 */
 		final QueryDriver queryDriver = new QueryDriver();
-		getTarget().map(new LocalVariableScopeFunction(queryDriver)).select(new Filter<CtElement>() {
+		Predicate<CtElement> isConflict = new Predicate<>() {
 			/**
 			 * return true for all CtVariables, which are in conflict
 			 */
 			@Override
-			public boolean matches(CtElement element) {
+			public boolean test(CtElement element) {
 				if (element instanceof CtType<?>) {
 					CtType<?> localClass = (CtType<?>) element;
-					//TODO use faster hasField, implemented using map(new AllFieldsFunction()).select(new NameFilter(newName)).first()!=null
+					//TODO use faster hasField, which stops at the first field with that name
 					Collection<CtFieldReference<?>> fields = localClass.getAllFields();
 					for (CtFieldReference<?> fieldRef : fields) {
 						if (newName.equals(fieldRef.getSimpleName())) {
@@ -172,7 +160,7 @@ public class CtRenameLocalVariableRefactoring extends AbstractRenameRefactoring<
 							 * If found than we cannot rename target variable to newName, because that reference would be shadowed
 							 */
 							queryDriver.ignoreChildrenOf(element);
-							CtLocalVariableReference<?> shadowedVar = element.map(new LocalVariableReferenceFunction(target)).first();
+							CtVariableReference<?> shadowedVar = Variables.references(target, element).findFirst().orElse(null);
 							if (shadowedVar != null) {
 								createNameConflictIssue(fieldRef.getFieldDeclaration(), shadowedVar);
 								return true;
@@ -203,14 +191,17 @@ public class CtRenameLocalVariableRefactoring extends AbstractRenameRefactoring<
 							 * so we cannot rename if there exist a local variable reference in variable visibility scope.
 							 */
 							queryDriver.ignoreChildrenOf(variable.getParent());
-							CtQueryable searchScope;
+							Stream<CtElement> searchScopes;
 							if (variable instanceof CtLocalVariable) {
-								searchScope = variable.map(new SiblingsFunction().includingSelf(true).mode(Mode.NEXT));
+								searchScopes = Siblings.selfAndNext(variable);
 							} else {
-								searchScope = variable.getParent();
+								searchScopes = Stream.of(variable.getParent());
 							}
 
-							CtLocalVariableReference<?> shadowedVar = searchScope.map(new LocalVariableReferenceFunction(target)).first();
+							CtVariableReference<?> shadowedVar = searchScopes
+								.flatMap(searchScope -> Variables.references(target, searchScope))
+								.findFirst()
+								.orElse(null);
 							if (shadowedVar != null) {
 								//found local variable reference, which would be shadowed by variable after rename.
 								createNameConflictIssue(variable, shadowedVar);
@@ -234,7 +225,14 @@ public class CtRenameLocalVariableRefactoring extends AbstractRenameRefactoring<
 				}
 				return false;
 			}
-		}).first();
+		};
+		Variables.scope(getTarget(), queryDriver).anyMatch(isConflict);
+	}
+
+	private static boolean isLocalClassBetween(CtVariable<?> declaration, CtElement usage) {
+		return usage.ancestors()
+			.takeWhile(ancestor -> !declaration.hasParent(ancestor))
+			.anyMatch(CtType.class::isInstance);
 	}
 
 	/**

@@ -8,9 +8,7 @@
 package spoon.refactoring;
 
 import spoon.reflect.declaration.CtVariable;
-import spoon.reflect.reference.CtReference;
-import spoon.reflect.visitor.chain.CtConsumer;
-import spoon.reflect.visitor.filter.VariableReferenceFunction;
+import spoon.reflect.visitor.filter.Variables;
 
 /**
  * Spoon model that can refactor any type of variable (method parameters, local variables, field variables.
@@ -30,12 +28,7 @@ public class CtRenameGenericVariableRefactoring extends AbstractRenameRefactorin
 
 	@Override
 	protected void refactorNoCheck() {
-		getTarget().map(new VariableReferenceFunction()).forEach(new CtConsumer<CtReference>() {
-			@Override
-			public void accept(CtReference t) {
-				t.setSimpleName(newName);
-			}
-		});
+		Variables.references(getTarget()).forEach(reference -> reference.setSimpleName(newName));
 		target.setSimpleName(newName);
 	}
 }

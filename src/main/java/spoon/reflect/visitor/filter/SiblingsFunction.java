@@ -21,7 +21,10 @@ import spoon.reflect.visitor.chain.CtConsumer;
  * then input element is visited too in the order in which CtScanner would visit it.
  *
  *  The visiting order is relevant, because this scanner is used for example resolve local variable declarations.
+ *
+ * @deprecated use {@link Siblings} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class SiblingsFunction implements CtConsumableFunction<CtElement> {
 
 	/**

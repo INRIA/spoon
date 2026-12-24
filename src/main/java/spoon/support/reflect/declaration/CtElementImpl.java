@@ -48,6 +48,7 @@ import spoon.support.StandardEnvironment;
 import spoon.support.sniper.internal.ElementSourceFragment;
 import spoon.support.util.EmptyClearableList;
 import spoon.support.util.EmptyClearableSet;
+import spoon.support.visitor.FilterMatcher;
 import spoon.support.visitor.HashcodeVisitor;
 import spoon.support.visitor.TypeReferenceScanner;
 import spoon.support.visitor.equals.CloneHelper;
@@ -327,20 +328,23 @@ public abstract class CtElementImpl implements CtElement {
 	@Override
 	@SuppressWarnings({ "unchecked", "rawtypes" })
 	public <E extends CtElement> List<E> getElements(Filter<E> filter) {
-		return filterChildren(filter).list();
+		return FilterMatcher.listMatches(descendants(), filter);
 	}
 
 	@Override
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	public <I> CtQuery map(CtConsumableFunction<I> queryStep) {
 		return factory.Query().createQuery(this).map(queryStep);
 	}
 
 	@Override
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	public <I, R> CtQuery map(CtFunction<I, R> function) {
 		return factory.Query().createQuery(this).map(function);
 	}
 
 	@Override
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	public <P extends CtElement> CtQuery filterChildren(Filter<P> predicate) {
 		return factory.Query().createQuery(this).filterChildren(predicate);
 	}

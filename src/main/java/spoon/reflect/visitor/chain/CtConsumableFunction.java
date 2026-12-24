@@ -19,7 +19,10 @@ package spoon.reflect.visitor.chain;
  * with Java8 lambdas:.`cls.map((CtClass&lt;?&gt; c, CtConsumer&lt;Object&gt; out)-&gt;out.accept(c.getParent()))`
  *
  * @param <T> the type of the input to the function
+ *
+ * @deprecated use {@link java.util.stream.Stream#mapMulti(java.util.function.BiConsumer)} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public interface CtConsumableFunction<T> {
 	/**
 	 * Evaluates the function on the given input.

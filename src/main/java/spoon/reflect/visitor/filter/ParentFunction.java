@@ -20,7 +20,10 @@ import spoon.reflect.visitor.chain.CtQueryAware;
  *
  * By default input is not returned,
  * but this behavior can be changed by call of {@link #includingSelf(boolean)} with value true
+ *
+ * @deprecated use {@link spoon.reflect.declaration.CtElement#ancestors()} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class ParentFunction implements CtConsumableFunction<CtElement>, CtQueryAware {
 
 	private boolean includingSelf = false;

@@ -32,7 +32,7 @@ allDescendants = ctElement.getDirectChildren();
 
 A Filter defines a predicate of the form of a `matches` method that
 returns `true` if an element has to be selected in the filtering operation.
-A Filter is given as parameter to `CtElement#getElement(Filter)` (or `CtQueryable#filterChildren(Filter)`) which implements a depth-first search algorithm. During AST traversal, the elements satisfying the matching predicate are selected by the filter.
+A Filter is given as parameter to `CtElement#getElements(Filter)` which implements a depth-first search algorithm. During AST traversal, the elements satisfying the matching predicate are selected by the filter.
 
 Here are code examples about the usage of filters. The first example returns all AST nodes of type `CtAssignment`.
 
@@ -52,14 +52,14 @@ Now let's consider a user-defined filter that only matches public fields across 
 
 ```java
 // creating a custom filter to select all public fields
-list3 = rootPackage.filterChildren(
+list3 = rootPackage.getElements(
   new AbstractFilter<CtField>(CtField.class) {
     @Override
     public boolean matches(CtField field) {
-      return field.getModifiers.contains(ModifierKind.PUBLIC);
+      return field.getModifiers().contains(ModifierKind.PUBLIC);
     }
   }
-).list();
+);
 ```
 
 ### Scanners
@@ -104,82 +104,53 @@ while (iterator.hasNext()) {
 
 `CtBFSIterator` is similar to `CtIterator` but in Breadth first order.
 
-### Queries
+### Streams
 
-The Query, introduced in Spoon 5.5 by Pavel Vojtechovsky, is an improved filter mechanism:
-
-* queries can be done with a Java 8 lambda
-* queries can be chained
-* queries can be reused on multiple input elements
-
-**Queries with Java8 lambdas**: `CtQueryable#map(CtFunction)`enables you to give Java 8 lambda as query.
+Every element and the model provide lazy, typed `java.util.stream.Stream`s, which can be combined with all standard stream operations.
 
 ```java
-// returns a list of String
-list = package.map((CtClass c) -> c.getSimpleName()).list();
+// all public fields
+rootPackage.descendants(CtField.class).filter(CtField::isPublic).toList();
+
+// the first deprecated class; the traversal stops as soon as it is found
+model.elements(CtClass.class).filter(clazz -> clazz.hasAnnotation(Deprecated.class)).findFirst();
+
+// the closest enclosing loop
+element.ancestors().filter(CtLoop.class::isInstance).findFirst();
 ```
 
-**Compatibility with existing filters** `CtQueryable#filterChildren(Filter)` is a filtering query that can be chained:
+`descendants()` includes the element itself and has the same order as `CtScanner`.
+Collect the elements with `toList()` before you modify the visited part of the model.
+
+More specific navigation is available in these classes:
+
+| Class | Purpose |
+|-------|---------|
+| `TypeHierarchy` | supertypes, subtypes and all members of a type |
+| `Variables` | references to a variable, its scope, and the declarations visible at an element |
+| `Methods` | overridden methods, and methods and lambdas with the same signature |
+| `Siblings` | elements with the same parent |
+| `CtWalker` | traversal of a subtree with a `CtScannerListener` that can skip elements |
 
 ```java
-// collecting all methods of deprecated classes
-list2 = rootPackage
-    .filterChildren(new AnnotationFilter(Deprecated.class)).list()
+TypeHierarchy.of(type).members(CtMethod.class).filter(CtMethod::isStatic).toList();
+Variables.references(variable).forEach(reference -> System.out.println(reference.getPosition()));
 ```
 
-A boolean return value of the lambda tells whether the elements are selected for inclusion or not.
+### Queries (deprecated)
 
-```java
-// creating a custom filter to select all public fields using java 8 lambda
-list3 = rootPackage.filterChildren((CtField field)->field.getModifiers.contains(ModifierKind.PUBLIC)).list();
-```
+`CtQuery`, `CtQueryable` (`filterChildren`, `map`), `Factory#createQuery` and the `*Function` classes are deprecated and will be removed. Use streams instead:
 
-**Chaining** If the `CtFunction` returns an object, this object is given as result to the next step of the query.
-All results of the last query step are results of the query. The results of intermediate steps are not results of the query.:
+| Query | Stream |
+|-------|--------|
+| `e.filterChildren(new TypeFilter<>(CtInvocation.class)).list()` | `e.descendants(CtInvocation.class).toList()` |
+| `e.filterChildren((CtInvocation<?> i) -> test(i)).list()` | `e.descendants(CtInvocation.class).filter(i -> test(i)).toList()` |
+| `e.filterChildren(filter).first()` | `e.descendants(X.class).filter(filter::matches).findFirst().orElse(null)` |
+| `e.map((CtClass<?> c) -> c.getMethods())` | `stream.flatMap(c -> c.getMethods().stream())` |
+| `e.map(new ParentFunction())` | `e.ancestors()` |
+| `e.map(new SuperInheritanceHierarchyFunction())` | `TypeHierarchy.of(e).supertypes()` |
+| `e.map(new AllTypeMembersFunction(CtField.class))` | `TypeHierarchy.of(e).members(CtField.class)` |
+| `e.map(new VariableReferenceFunction())` | `Variables.references(e)` |
+| `e.map(new PotentialVariableDeclarationFunction(name)).first()` | `Variables.declarationCandidates(e, name).findFirst().orElse(null)` |
 
-```java
-// a query which processes all not deprecated methods of all deprecated classes
-rootPackage
-  .filterChildren((CtClass clazz)->clazz.getAnnotation(Deprecated.class)!=null)
-  .map((CtClass clazz)->clazz.getMethods())
-  .map((CtMethod<?> method)->method.getAnnotation(Deprecated.class)==null)
-  .list()
-;
-```
-
-Finally, if the `CtFunction` returns and Iterable or an Array then each item of the collection/array is sent to next query step or result.
-
-**Query reuse**. Method `setInput` allows you to reuse the same query over multiple inputs. 
-In such case it makes sense to create unbound query using `Factory#createQuery()`.
-
-```java
-// here is the query
-CtQuery q = factory.createQuery().map((CtClass c) -> c.getSimpleName());
-// using it on a first input
-String s1 = q.setInput(cls).list().get(0);
-// using it on a second input
-String s2 = q.setInput(cls2).list().get(0);
-```
-
-**Query evaluation**. Each example above use `CtQuery#list()` to evaluate the query.
-The `list` method evaluates the query and returns the `List`, which contains all the results of the query.  
-
-But it is not the only way how to evaluate query. There is `CtQuery#forEach(CtConsumer)`, 
-which sends each query result to the `CtConsumer#accept` function. 
-It is more efficient in cases when query results can be immediately processed.
-
-```java
-//prints each deprecated element
-rootPackage
-    .filterChildren(new AnnotationFilter(Deprecated.class)).forEach((CtElement ele)->System.out.println(ele));
-```
-
-Finally there is `CtQuery#first()`, 
-which evaluates the query until first query result is found.
-Then the evaluation is terminated and first result is returned. 
-It is faster than `query.list().get(0)`, because query engine does not collect other results.
-
-```java
-// returns first deprecated element
-CtElement firstDeprecated = rootPackage.filterChildren(new AnnotationFilter(Deprecated.class)).first();
-```
+`CtQuery#list()` returns a modifiable list, `Stream#toList()` does not. Use `collect(Collectors.toCollection(ArrayList::new))` if you modify the result.

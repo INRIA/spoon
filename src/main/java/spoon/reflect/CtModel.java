@@ -15,10 +15,13 @@ import spoon.reflect.declaration.CtPackage;
 import spoon.reflect.declaration.CtType;
 import spoon.reflect.visitor.Filter;
 import spoon.reflect.visitor.chain.CtQueryable;
+import spoon.support.Experimental;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.stream.Stream;
 
 /** represents a Java program, modeled by a set of compile-time (Ct) objects
  * where each object is a program element (for instance, a CtClass represents a class).
@@ -49,6 +52,28 @@ public interface CtModel extends Serializable, CtQueryable {
 
 	/** Returns all the model elements matching the filter. */
 	<E extends CtElement> List<E> getElements(Filter<E> filter);
+
+	/**
+	 * Returns all elements of all modules, see {@link CtElement#descendants()}.
+	 *
+	 * @return a lazy stream of the elements in scanning order
+	 */
+	@Experimental
+	default Stream<CtElement> elements() {
+		return new ArrayList<>(getAllModules()).stream().flatMap(CtElement::descendants);
+	}
+
+	/**
+	 * Returns all elements of the given type of all modules, see {@link CtElement#descendants(Class)}.
+	 *
+	 * @param type the class of the elements, for example {@code CtInvocation.class}
+	 * @param <T> the type of the elements
+	 * @return a lazy stream of the elements in scanning order
+	 */
+	@Experimental
+	default <T extends CtElement> Stream<T> elements(Class<T> type) {
+		return elements().filter(type::isInstance).map(type::cast);
+	}
 
 	/**
 	 * If true, the first build model has been finished.

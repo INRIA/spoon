@@ -21,7 +21,10 @@ import spoon.support.visitor.SubInheritanceHierarchyResolver;
  * Expects a {@link CtTypeInformation} as input
  * and produces all sub classes and sub interfaces recursively.<br>
  * The output is produced in arbitrary order.
+ *
+ * @deprecated use {@link TypeHierarchy#subtypes()} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class SubInheritanceHierarchyFunction implements CtConsumableFunction<CtTypeInformation>, CtQueryAware {
 
 	private boolean includingSelf = false;

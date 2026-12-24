@@ -60,6 +60,9 @@ import spoon.reflect.factory.Factory;
 import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.visitor.CtInheritanceScanner;
 import spoon.reflect.visitor.CtScanner;
+import spoon.reflect.visitor.chain.CtQuery;
+import spoon.reflect.visitor.chain.CtConsumableFunction;
+import spoon.reflect.code.CtAbstractInvocation;
 import spoon.reflect.visitor.filter.AbstractFilter;
 import spoon.reflect.visitor.filter.TypeFilter;
 import spoon.support.adaption.TypeAdaptor;
@@ -227,6 +230,20 @@ public class SpoonArchitectureEnforcerTest {
 		// contract: every private field in spoons code is useful. Useful means it has a read.
 		checkFields(spoonSrcMainModel);
 
+	}
+
+	@Test
+	public void testNoInternalUseOfCtQuery() {
+		// contract: Spoon itself does not use CtQuery, except in the code which is deprecated together with it
+		CtTypeReference<?> queryRef = spoonSrcMainFactory.createCtTypeReference(CtQuery.class);
+		CtTypeReference<?> functionRef = spoonSrcMainFactory.createCtTypeReference(CtConsumableFunction.class);
+		List<String> usages = spoonSrcMainModel.elements(CtAbstractInvocation.class)
+			.filter(call -> call.getExecutable().getType() != null)
+			.filter(call -> call.getExecutable().getType().isSubtypeOf(queryRef) || call.getExecutable().getType().isSubtypeOf(functionRef))
+			.filter(call -> ((CtElement) call).ancestors().noneMatch(ancestor -> ancestor.hasAnnotation(Deprecated.class)))
+			.map(call -> call + " at " + ((CtElement) call).getPosition())
+			.collect(Collectors.toList());
+		assertEquals(List.of(), usages);
 	}
 
 	@Test

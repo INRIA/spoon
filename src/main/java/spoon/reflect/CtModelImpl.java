@@ -22,6 +22,7 @@ import spoon.reflect.visitor.chain.CtQuery;
 import spoon.reflect.visitor.filter.TypeFilter;
 import spoon.support.QueueProcessingManager;
 import spoon.support.reflect.declaration.CtPackageImpl;
+import spoon.support.visitor.FilterMatcher;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -35,16 +36,19 @@ public class CtModelImpl implements CtModel {
 	private boolean buildModelFinished = false;
 
 	@Override
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	public <R extends CtElement> CtQuery filterChildren(Filter<R> filter) {
 		return getUnnamedModule().getFactory().Query().createQuery(this.getAllModules().toArray()).filterChildren(filter);
 	}
 
 	@Override
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	public <I, R> CtQuery map(CtFunction<I, R> function) {
 		return getUnnamedModule().getFactory().Query().createQuery(this.getAllModules().toArray()).map(function);
 	}
 
 	@Override
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	public <I> CtQuery map(CtConsumableFunction<I> queryStep) {
 		return getUnnamedModule().getFactory().Query().createQuery(this.getAllModules().toArray()).map(queryStep);
 	}
@@ -128,7 +132,7 @@ public class CtModelImpl implements CtModel {
 
 	@Override
 	public <E extends CtElement> List<E> getElements(Filter<E> filter) {
-		return filterChildren(filter).list();
+		return FilterMatcher.listMatches(elements(), filter);
 	}
 
 
