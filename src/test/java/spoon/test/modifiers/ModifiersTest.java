@@ -24,6 +24,7 @@ import spoon.reflect.declaration.CtMethod;
 import spoon.reflect.declaration.CtModifiable;
 import spoon.reflect.declaration.CtType;
 import spoon.reflect.declaration.ModifierKind;
+import spoon.reflect.factory.Factory;
 import spoon.reflect.path.CtRole;
 import spoon.support.reflect.CtExtendedModifier;
 import spoon.test.modifiers.testclasses.AbstractClass;
@@ -33,14 +34,45 @@ import spoon.testing.utils.ModelUtils;
 
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertIterableEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 public class ModifiersTest {
+
+    @Test
+    public void testModifierInsertionOrder() {
+        // Both modifiers belong to the same group in the pretty printer.
+        Factory factory = new Launcher().getFactory();
+        assertModifierOrder(factory, ModifierKind.STATIC, ModifierKind.ABSTRACT);
+        assertModifierOrder(factory, ModifierKind.ABSTRACT, ModifierKind.STATIC);
+    }
+
+    private void assertModifierOrder(Factory factory, ModifierKind first, ModifierKind second) {
+        List<ModifierKind> kinds = List.of(first, second);
+        List<CtExtendedModifier> extended = List.of(CtExtendedModifier.explicit(first), CtExtendedModifier.explicit(second));
+
+        CtType<?> byKind = factory.Core().createClass();
+        byKind.setModifiers(new LinkedHashSet<>(kinds));
+        CtType<?> byExtended = factory.Core().createClass();
+        byExtended.setExtendedModifiers(new LinkedHashSet<>(extended));
+        CtType<?> byAddition = factory.Core().createClass();
+        byAddition.addModifier(first);
+        byAddition.addModifier(second);
+
+        for (CtType<?> type : List.of(byKind, byExtended, byAddition)) {
+            type.setSimpleName("Nested");
+            assertIterableEquals(kinds, type.getModifiers());
+            assertIterableEquals(extended, type.getExtendedModifiers());
+            assertTrue(type.toString().startsWith(first + " " + second + " class Nested"));
+        }
+    }
 
     @Test
     public void testMethodWithVarargsDoesNotBecomeTransient() {
