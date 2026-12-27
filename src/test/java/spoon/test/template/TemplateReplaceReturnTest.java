@@ -43,7 +43,7 @@ public class TemplateReplaceReturnTest {
 		Factory factory = launcher.getFactory();
 
 		CtBlock<String> model = (CtBlock) factory.Templates().Class().get(ReturnReplaceTemplate.class).getMethod("sample").getBody();
-		
+
 		CtClass<?> resultKlass = factory.Class().create(factory.Package().getOrCreate("spoon.test.template"), "ReturnReplaceResult");
 		new ReturnReplaceTemplate(model).apply(resultKlass);
 		assertEquals("{ if ((java.lang.System.currentTimeMillis() % 2L) == 0) { return \"Panna\"; } else { return \"Orel\"; }}", getOptimizedString(resultKlass.getMethod("method").getBody()));
@@ -62,7 +62,7 @@ public class TemplateReplaceReturnTest {
 		Factory factory = launcher.getFactory();
 
 		CtExpression<String> model = factory.createLiteral("AStringLiteral");
-		
+
 		CtClass<?> resultKlass = factory.Class().create(factory.Package().getOrCreate("spoon.test.template"), "ReturnReplaceResult");
 		new ReturnReplaceTemplate(model).apply(resultKlass);
 		assertEquals("{ return \"AStringLiteral\";}", getOptimizedString(resultKlass.getMethod("method").getBody()));

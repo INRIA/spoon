@@ -9,7 +9,6 @@ package spoon.reflect.visitor;
 
 
 import java.lang.annotation.Annotation;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Map;
 
@@ -150,7 +149,7 @@ public abstract class CtScanner implements CtVisitor {
 		if (elements != null) {
 			// we use defensive copy so as to be able to change the class while scanning
 			// otherwise one gets a ConcurrentModificationException
-			for (CtElement e : new ArrayList<>(elements)) {
+			for (CtElement e : elements.toArray(new CtElement[0])) {
 				scan(role, e);
 			}
 		}

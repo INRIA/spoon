@@ -46,7 +46,7 @@ public class TemplateInvocationSubstitutionTest {
 		Factory factory = spoon.getFactory();
 
 		CtBlock<?> templateArg = factory.Templates().Class().get(InvocationSubstitutionByStatementTemplate.class).getMethod("sample").getBody();
-		
+
 		CtClass<?> resultKlass = factory.Class().create("Result");
 		CtStatement result = new InvocationSubstitutionByStatementTemplate(templateArg).apply(resultKlass);
 		assertEquals("throw new java.lang.RuntimeException(\"Failed\")", result.toString());

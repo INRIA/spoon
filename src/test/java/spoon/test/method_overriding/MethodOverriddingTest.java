@@ -46,11 +46,11 @@ public class MethodOverriddingTest {
 		CtType<?> iface = f.Interface().get(Comparator.class);
 		assertTrue(iface.isShadow());
 		CtMethod<?> comparatorEquals = iface.getMethodsByName("equals").get(0);
-		
+
 		CtType<?> object = f.Class().get(Object.class);
 		assertTrue(object.isShadow());
 		CtMethod<?> objectEquals = object.getMethodsByName("equals").get(0);
-		
+
 		assertTrue(comparatorEquals.isOverriding(objectEquals));
 	}
 
@@ -65,11 +65,11 @@ public class MethodOverriddingTest {
 		CtType<?> iface = f.Interface().get(ObjectInterface.class);
 		assertFalse(iface.isShadow());
 		CtMethod<?> ifaceEquals = iface.getMethodsByName("equals").get(0);
-		
+
 		CtType<?> object = iface.getFactory().Class().get(Object.class);
 		assertTrue(object.isShadow());
 		CtMethod<?> objectEquals = object.getMethodsByName("equals").get(0);
-		
+
 		assertTrue(ifaceEquals.isOverriding(objectEquals));
 	}
 

@@ -227,7 +227,7 @@ public class CtTypeParameterTest {
 			.noClasspath(true)
 			.processor(new AbstractProcessor<CtTypeReference<?>>() {
 					public void process(CtTypeReference<?> element) {
-						// just a operation to enforce the method 
+						// just a operation to enforce the method
 					String a = element.getSimpleName();
 				}
 			})

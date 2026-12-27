@@ -237,7 +237,7 @@ public class PatternTest {
 
 	@Test
 	public void testGenerateIfElse() throws Exception {
-		//contract: it is possible to generate code using optional targets 
+		//contract: it is possible to generate code using optional targets
 		CtType<?> type = ModelUtils.buildClass(GenerateIfElse.class);
 		Pattern pattern = PatternBuilder.create(new PatternBuilderHelper(type).setBodyOfMethod("generator").getPatternElements())
 				.configurePatternParameters(pb -> {
@@ -1256,7 +1256,7 @@ public class PatternTest {
 				"    for (java.lang.Object item : getIterable()) {" + nl +
 				"        lp.printSeparatorIfAppropriate();" + nl +
 				"        statements();" + nl +
-				"    }" + nl + 
+				"    }" + nl +
 				"}" + nl, p.print(false));
 	}
 
@@ -1599,7 +1599,7 @@ public class PatternTest {
 					pb.parameter("members").byRole(CtRole.TYPE_MEMBER, e -> e == aTemplateType);
 					pb.parameter("modifiers").byRole(CtRole.MODIFIER, e -> e == aTemplateType);
 				}).build();
-		
+
 		final CtClass<?> aTargetType = launcher.getFactory().Class().get(Logger.class);
 		List<Match> matches = pattern.getMatches(aTargetType);
 		assertEquals(1, matches.size());
@@ -1632,7 +1632,7 @@ public class PatternTest {
 				//substitute Body of method
 				pb.parameter("methodBody").byElement(tobeSubstititedMethod.getBody());
 			}).build();
-		
+
 		List<Match> matches = pattern.getMatches(aTargetType);
 		assertEquals(1, matches.size());
 		Match match = matches.get(0);
