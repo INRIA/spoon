@@ -500,10 +500,15 @@ public class PositionBuilder {
 	SourcePosition buildPosition(CtCatch catcher) {
 		int[] lineSeparatorPositions = jdtTreeBuilder.getContextBuilder().getCompilationUnitLineSeparatorPositions();
 
+		SourcePosition parameterPosition = catcher.getParameter().getPosition();
+		if (!(parameterPosition instanceof DeclarationSourcePosition paramPos)) {
+			// The catch parameter can have no source position, e.g. for the
+			// synthetic catch block decompilers emit for try-with-resources.
+			return SourcePosition.NOPOSITION;
+		}
 		CtTry tryElement = catcher.getParent(CtTry.class);
 		//offset after last bracket before catch
 		int declarationStart = getEndOfLastTryBlock(tryElement, 1) + 1;
-		DeclarationSourcePosition paramPos = (DeclarationSourcePosition) catcher.getParameter().getPosition();
 		int bodyStart = catcher.getBody().getPosition().getSourceStart();
 		int bodyEnd = catcher.getBody().getPosition().getSourceEnd();
 		return catcher.getFactory().Core().createBodyHolderSourcePosition(
