@@ -32,6 +32,7 @@ import spoon.reflect.declaration.CtAnnotation;
 import spoon.reflect.declaration.CtClass;
 import spoon.reflect.declaration.CtCompilationUnit;
 import spoon.reflect.declaration.CtElement;
+import spoon.reflect.declaration.CtExecutable;
 import spoon.reflect.declaration.CtField;
 import spoon.reflect.declaration.CtImport;
 import spoon.reflect.declaration.CtMethod;
@@ -45,6 +46,7 @@ import spoon.reflect.reference.CtReference;
 import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.visitor.filter.TypeFilter;
 import spoon.support.adaption.TypeAdaptor;
+import spoon.support.compiler.VirtualFile;
 import spoon.support.modelobs.ChangeCollector;
 import spoon.support.modelobs.SourceFragmentCreator;
 import spoon.support.sniper.SniperJavaPrettyPrinter;
@@ -1234,6 +1236,24 @@ public class TestSniperPrinter {
 		testNoChangeDiffFailing(
 				Paths.get("src/test/java/spoon/test/prettyprinter/testclasses/SampleClassIssue5001").toFile());
 	}
+
+	@Test
+	@GitHubIssue(issueNumber = 6227, fixed = true)
+	public void testRenameMethodOnVirtualFile() {
+		Launcher launcher = new Launcher();
+		launcher.addInputResource(new VirtualFile("public class SomeClass { void SomeMethod() {} }"));
+		launcher.getEnvironment().setPrettyPrinterCreator(
+				() -> new SniperJavaPrettyPrinter(launcher.getEnvironment()));
+		launcher.buildModel();
+		CtExecutable<?> method = launcher.getModel()
+				.getElements(new TypeFilter<>(CtExecutable.class)).stream()
+				.filter(e -> e.getSimpleName().equals("SomeMethod"))
+				.findFirst().orElseThrow();
+		method.setSimpleName("SomeOtherMethod");
+		assertEquals("SomeOtherMethod", method.getSimpleName());
+		assertThat(method.getParent(CtType.class).toString(), containsString("SomeOtherMethod"));
+	}
+
 	/**
 	 * Test various syntax by doing an change to every element that should not
 	 * result in any change in source. This forces the sniper printer to recreate
