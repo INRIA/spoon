@@ -56,6 +56,7 @@ import spoon.support.compiler.VirtualFile;
 import spoon.support.reflect.CtExtendedModifier;
 import spoon.test.trycatch.testclasses.Foo;
 import spoon.test.trycatch.testclasses.Main;
+import spoon.testing.utils.GitHubIssue;
 import spoon.testing.utils.LineSeparatorExtension;
 import spoon.testing.utils.ModelTest;
 
@@ -562,6 +563,40 @@ public class TryCatchTest {
 		read.setTarget(factory.createThisAccess(field.getDeclaringType().getReference()));
 
 		return read;
+	}
+
+	@Test
+	@GitHubIssue(issueNumber = 6385, fixed = true)
+	public void testLooseCatchBlockFromDecompilerDoesNotCrash() {
+		// contract: building a model from decompiled code containing a loose
+		// catch block (as emitted by CFR for try-with-resources) does not throw
+		// a ClassCastException, even though the catch parameter has no source
+		// position
+		String code = """
+				import java.io.InputStream;
+				import java.io.ObjectInputStream;
+				class Loose {
+					Object m(InputStream binaryInput) throws Exception {
+						try {
+							try (ObjectInputStream in = new ObjectInputStream(binaryInput)) {
+								return in.readObject();
+							}
+							{
+								catch (Throwable throwable) {
+									throw throwable;
+								}
+							}
+						} finally {
+							binaryInput.close();
+						}
+					}
+				}
+				""";
+		Launcher launcher = new Launcher();
+		launcher.getEnvironment().setNoClasspath(true);
+		launcher.addInputResource(new VirtualFile(code));
+		CtModel model = launcher.buildModel();
+		assertThat(model.getAllTypes()).hasSize(1);
 	}
 
 	private static CtModel createModelFromString(String code) {
