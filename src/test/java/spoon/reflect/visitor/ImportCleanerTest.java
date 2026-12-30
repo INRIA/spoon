@@ -6,6 +6,8 @@ import spoon.reflect.CtModel;
 import spoon.reflect.declaration.CtCompilationUnit;
 import spoon.reflect.declaration.CtImport;
 import spoon.reflect.declaration.CtType;
+import spoon.support.compiler.VirtualFile;
+import spoon.testing.utils.GitHubIssue;
 
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -37,6 +39,25 @@ public class ImportCleanerTest {
 	void testDoesNotImportClassesIfAlreadyImportedViaWildCard() {
 		// contract: The import cleaner should not import classes if they are encompassed in wildcard import.
 		testImportCleanerDoesNotAlterImports("src/test/resources/importCleaner/WildCardImport.java", "WildCardImport");
+	}
+
+	@Test
+	@GitHubIssue(issueNumber = 6450, fixed = true)
+	void testDoesNotRemoveExplicitImportWhenWildcardImportsConflict() {
+		testImportCleanerDoesNotAlterImports("src/test/resources/importCleaner/wildcardConflict", "com.Foo");
+	}
+
+	@Test
+	void testRemovesExplicitImportCoveredBySingleWildcard() {
+		Launcher launcher = new Launcher();
+		launcher.addInputResource(new VirtualFile("import java.util.*; import java.util.List; class Foo { List<String> items; }", "Foo.java"));
+		launcher.buildModel();
+		CtCompilationUnit cu = launcher.getFactory().Type().get("Foo").getPosition().getCompilationUnit();
+		assertThat(cu.getImports().size(), equalTo(2));
+
+		new ImportCleaner().process(cu);
+
+		assertThat(getTextualImports(cu), equalTo(Set.of("import java.util.*;")));
 	}
 
 	@Test
