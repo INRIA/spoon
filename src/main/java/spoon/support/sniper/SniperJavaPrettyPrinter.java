@@ -316,7 +316,8 @@ public class SniperJavaPrettyPrinter extends DefaultJavaPrettyPrinter implements
 					return;
 				} else if (fragment instanceof CollectionSourceFragment) {
 					//we started scanning of collection of elements
-					SourceFragmentPrinter listContext = getCollectionContext(this.element, (CollectionSourceFragment) fragment, isModified.toBoolean());
+					//a fragment of UNKNOWN modification status must be treated like a MODIFIED one, because ModificationStatus#toBoolean would fail on it
+					SourceFragmentPrinter listContext = getCollectionContext(this.element, (CollectionSourceFragment) fragment, !ModificationStatus.NOT_MODIFIED.equals(isModified));
 					//push the context of this collection
 					pushContext(listContext);
 
