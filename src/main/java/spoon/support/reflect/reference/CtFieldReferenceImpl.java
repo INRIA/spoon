@@ -10,8 +10,10 @@ package spoon.support.reflect.reference;
 import spoon.Launcher;
 import spoon.SpoonException;
 import spoon.reflect.annotations.MetamodelPropertyField;
+import spoon.reflect.code.CtComment;
 import spoon.reflect.code.CtFieldAccess;
 import spoon.reflect.code.CtTypeAccess;
+import spoon.reflect.declaration.CtElement;
 import spoon.reflect.declaration.CtEnum;
 import spoon.reflect.declaration.CtField;
 import spoon.reflect.declaration.CtType;
@@ -189,6 +191,13 @@ public class CtFieldReferenceImpl<T> extends CtVariableReferenceImpl<T> implemen
 			return RtHelper.getModifiers(m.getModifiers());
 		}
 		return Collections.emptySet();
+	}
+
+	@Override
+	@SuppressWarnings("unchecked")
+	public <E extends CtElement> E addComment(CtComment comment) {
+		// Field references do not model comments.
+		return (E) this;
 	}
 
 	@Override
