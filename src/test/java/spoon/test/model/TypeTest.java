@@ -7,23 +7,18 @@
  */
 package spoon.test.model;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.DisabledForJreRange;
-import org.junit.jupiter.api.condition.JRE;
 import spoon.Launcher;
 import spoon.compiler.ModelBuildingException;
 import spoon.reflect.CtModel;
 import spoon.reflect.declaration.CtClass;
-import spoon.reflect.declaration.CtMethod;
 import spoon.reflect.declaration.CtType;
 import spoon.reflect.declaration.CtTypeInformation;
 import spoon.reflect.declaration.CtTypeParameter;
 import spoon.reflect.factory.TypeFactory;
 import spoon.reflect.reference.CtTypeReference;
-import spoon.reflect.visitor.filter.AllTypeMembersFunction;
 
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -48,38 +43,11 @@ public class TypeTest {
 				() -> assertEquals(4, type.getDeclaredExecutables().size()),
 				() -> assertEquals(2, type.getAllFields().size()),
 				() -> assertEquals(1, type.getConstructors().size()),
-				() -> assertTrue(16 == type.getAllMethods().size() || 15 == type.getAllMethods().size()),
-				() -> assertTrue(12 == type.getFactory().Type().get(Object.class).getAllMethods().size()
-													|| 11 == type.getFactory().Type().get(Object.class).getAllMethods().size()));
+				() -> assertEquals(16, type.getAllMethods().size()),
+				() -> assertEquals(12, type.getFactory().Type().get(Object.class).getAllMethods().size()));
 
-		// we have 3  methods in Foo + 2 in Baz - 1 common in Foo.bar (m) + 12 in Object + 1 explicit constructor in Foo
-		/*
-		This assertion is needed because in java.lang.object the method registerNative was removed.
-		See https://bugs.openjdk.java.net/browse/JDK-8232801 for details.
-		To fit this change and support new jdks and the CI both values are correct.
-		In jdk8 object has 12 methods and in newer jdk object has 11
-		 */
-		assertTrue(17 == type.getAllExecutables().size() || 16 == type.getAllExecutables().size());
-	}
-
-	@Test
-	@DisabledForJreRange(min = JRE.JAVA_14)
-	/*
-	* This annotation is needed because in java.lang.object the method registerNative was removed.
-	* See https://bugs.openjdk.java.net/browse/JDK-8232801 for details.
-	*/
-	public void testAllTypeMembersFunctionMode() throws Exception {
-		// contract: AllTypeMembersFunction can be configured to return all members or only internally visible members
-		CtClass<?> type = build("spoon.test.model", "Foo");
-		List<CtMethod<?>> internallyAccessibleMethods = type.map(new AllTypeMembersFunction(CtMethod.class).setMode(AllTypeMembersFunction.Mode.SKIP_PRIVATE)).list();
-		List<CtMethod<?>> allMethods = type.map(new AllTypeMembersFunction(CtMethod.class)).list();
-		assertEquals(16, internallyAccessibleMethods.size());
-		assertEquals(17, allMethods.size());
-
-		allMethods.removeAll(internallyAccessibleMethods);
-		assertEquals(1, allMethods.size());
-		assertEquals("registerNatives()", allMethods.get(0).getSignature());
-
+		// we have 3 methods in Foo + 2 in Baz - 1 common in Foo.bar (m) + 12 in Object + 1 explicit constructor in Foo
+		assertEquals(17, type.getAllExecutables().size());
 	}
 
 	@Test

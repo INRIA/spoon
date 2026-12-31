@@ -38,6 +38,7 @@ If you need professional support on Spoon (development, training, extension), yo
 
 **Required Java version:**
 
+- Spoon 12.x requires JDK 25 or later.
 - Spoon 11.x requires JDK 17 or later.
 - Spoon 10.x requires JDK 11 or later.
 - Spoon 9.x requires Java 8.
