@@ -21,6 +21,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledForJreRange;
 import org.junit.jupiter.api.condition.JRE;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import spoon.Launcher;
 import spoon.LauncherTest;
 import spoon.SpoonException;
@@ -76,6 +79,8 @@ import spoon.support.StandardEnvironment;
 import spoon.support.compiler.VirtualFile;
 import spoon.support.compiler.jdt.JDTSnippetCompiler;
 import spoon.support.reflect.code.CtCommentImpl;
+import spoon.support.sniper.SniperJavaPrettyPrinter;
+import spoon.support.sniper.internal.SourceFragment;
 import spoon.test.comment.testclasses.BlockComment;
 import spoon.test.comment.testclasses.Comment1;
 import spoon.test.comment.testclasses.Comment2;
@@ -171,6 +176,45 @@ public class CommentTest {
 		Factory f = getSpoonFactory();
 		CtClass<?> type = (CtClass<?>) f.Type().get(JavaDocComment.class);
 		this.testJavaDocComment(type, EOL);
+	}
+
+	@Test
+	@GitHubIssue(issueNumber = 5757, fixed = true)
+	public void testLeadingJavadocInDefaultPackage() {
+		// contract: a Javadoc at the start of a named file belongs to the first type it documents
+		Launcher launcher = new Launcher();
+		launcher.addInputResource(new VirtualFile("/** First type. */\nclass First {}\nclass Second {}", "First.java"));
+
+		launcher.buildModel();
+		CtType<?> type = launcher.getFactory().Type().get("First");
+
+		assertThat(type).getComments().singleElement().isInstanceOf(CtJavaDoc.class);
+		assertThat(type.getDocComment().trim()).isEqualTo("First type.");
+		assertThat(type.getComments().get(0).getParent()).isSameAs(type);
+		assertThat(type.getPosition().getCompilationUnit().getComments()).isEmpty();
+		assertThat(type.toString()).containsOnlyOnce("First type.");
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {"", "// interposed\n"})
+	@GitHubIssue(issueNumber = 5757, fixed = true)
+	public void testLeadingJavadocSourceFragments(String between, @TempDir Path dir) throws IOException {
+		// contract: a leading Javadoc must not overlap a sibling fragment or hide the type from Sniper
+		String source = "/** First type. */\n" + between + "public class First {}";
+		Launcher launcher = new Launcher();
+		launcher.getEnvironment().setPrettyPrinterCreator(() -> new SniperJavaPrettyPrinter(launcher.getEnvironment()));
+		launcher.addInputResource(Files.writeString(dir.resolve("First.java"), source).toString());
+		launcher.buildModel();
+
+		CtType<?> type = launcher.getFactory().Type().get("First");
+		var unit = type.getPosition().getCompilationUnit();
+		assertThat(unit.getOriginalSourceFragment().getChildrenFragments().stream()
+				.map(SourceFragment::getSourceCode).collect(Collectors.joining())).isEqualTo(source);
+		assertThat(type.getOriginalSourceFragment().getElement()).isSameAs(type);
+
+		type.addModifier(ModifierKind.FINAL);
+		assertThat(launcher.getEnvironment().createPrettyPrinter().printCompilationUnit(unit).strip())
+				.isEqualTo(source.replace("public class", "public final class"));
 	}
 
 	@Test
