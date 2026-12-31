@@ -256,10 +256,16 @@ public class CtPackageImpl extends CtNamedElementImpl implements CtPackage {
 	}
 
 	void updateTypeName(CtType<?> newType, String oldName) {
-		types.updateKey(oldName, newType.getSimpleName());
+		// new and cloned types have the root package as parent without being in it
+		if (types.get(oldName) == newType) {
+			types.updateKey(oldName, newType.getSimpleName());
+		}
 	}
 
 	void updatePackageName(CtPackage newPackage, String oldName) {
-		packs.updateKey(oldName, newPackage.getSimpleName());
+		// same for new and cloned packages
+		if (packs.get(oldName) == newPackage) {
+			packs.updateKey(oldName, newPackage.getSimpleName());
+		}
 	}
 }

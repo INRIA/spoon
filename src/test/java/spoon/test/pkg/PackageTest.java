@@ -422,6 +422,30 @@ public class PackageTest {
 	}
 
 	@Test
+	public void testRenameClonedType() {
+		// contract: Renaming a clone which is not in the package keeps the original type under its name.
+		CtClass<?> original = createFactory().Class().create("Foo");
+		CtPackage rootPackage = original.getPackage();
+
+		original.clone().setSimpleName("Bar");
+
+		assertSame(original, rootPackage.getType("Foo"));
+		assertNull(rootPackage.getType("Bar"));
+	}
+
+	@Test
+	public void testRenameClonedPackage() {
+		// contract: Renaming a clone which is not in the package keeps the original package under its name.
+		CtPackage original = createFactory().Package().create(null, "foo");
+		CtPackage rootPackage = original.getDeclaringPackage();
+
+		original.clone().setSimpleName("bar");
+
+		assertSame(original, rootPackage.getPackage("foo"));
+		assertNull(rootPackage.getPackage("bar"));
+	}
+
+	@Test
 	public void testTypeRenameReplaceExisting() {
 		// contract: Renaming a type to an already existing type should replace the existing
 		// See discussion in https://github.com/INRIA/spoon/pull/4076 for more information.
