@@ -613,6 +613,9 @@ public class CtTypeReferenceImpl<T> extends CtReferenceImpl implements CtTypeRef
 
 	@Override
 	public boolean isEnum() {
+		if (NULL_TYPE_NAME.equals(getQualifiedName())) {
+			return false;
+		}
 		CtType<T> t = getTypeDeclaration();
 		if (t == null) {
 			if (getFactory().getEnvironment().getNoClasspath()) {
