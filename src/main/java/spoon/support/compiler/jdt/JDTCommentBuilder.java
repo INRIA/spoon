@@ -201,6 +201,88 @@ public class JDTCommentBuilder {
 	 * Inserts the comment into the AST.
 	 * @param comment the comment to insert
 	 */
+
+	/**
+	 * Tells whether a comment of a lambda sits in its parameter list rather than after it.
+	 * The parameter list ends at the closing parenthesis, so anything after a ')' or after the
+	 * arrow belongs to the lambda body, even when it is nearer to a parameter in raw offsets.
+	 *
+	 * @param comment the comment to place
+	 * @param lambda the lambda the comment belongs to
+	 * @param body the expression or block of the lambda
+	 * @return true when the comment sits between the parentheses of the parameter list
+	 */
+	private boolean isInsideLambdaParameterList(final CtComment comment, final CtLambda<?> lambda, final CtElement body) {
+		if (lambda.getParameters().isEmpty() || !body.getPosition().isValidPosition()) {
+			return false;
+		}
+		int commentStart = comment.getPosition().getSourceStart();
+		int commentEnd = comment.getPosition().getSourceEnd();
+		if (commentEnd >= body.getPosition().getSourceStart()) {
+			return false;
+		}
+		CtParameter<?> first = lambda.getParameters().get(0);
+		CtParameter<?> last = lambda.getParameters().get(lambda.getParameters().size() - 1);
+		int from;
+		int to;
+		if (commentStart > last.getPosition().getSourceEnd()) {
+			from = last.getPosition().getSourceEnd();
+			to = commentStart;
+		} else {
+			from = commentEnd;
+			to = first.getPosition().getSourceStart();
+		}
+		if (from < 0 || to > contents.length || from >= to) {
+			return true;
+		}
+		String gap = getCommentContent(from, to);
+		return !gap.contains(")") && !gap.contains(">");
+	}
+
+	/**
+	 * Returns the parameter of a lambda that a comment inside the lambda is closer to than the
+	 * lambda body, or null when the comment belongs to the body. Implicitly typed lambda
+	 * parameters carry a position that covers only their name, so a comment next to such a
+	 * parameter is otherwise attached to the whole lambda.
+	 *
+	 * @param lambda the lambda the comment belongs to
+	 * @param body the expression or block of the lambda
+	 * @return the parameter the comment belongs to, or null when it belongs to the body
+	 */
+	private CtParameter<?> nearestLambdaParameter(final CtComment comment, final CtLambda<?> lambda, final CtElement body) {
+		if (!isInsideLambdaParameterList(comment, lambda, body)) {
+			return null;
+		}
+		CtParameter<?> nearest = null;
+		int smallestDistance = Integer.MAX_VALUE;
+		for (CtParameter<?> parameter : lambda.getParameters()) {
+			if (!parameter.getPosition().isValidPosition()) {
+				continue;
+			}
+			int distance = distance(comment, parameter);
+			if (distance < smallestDistance) {
+				nearest = parameter;
+				smallestDistance = distance;
+			}
+		}
+		if (nearest == null || !body.getPosition().isValidPosition()) {
+			return nearest;
+		}
+		return smallestDistance < distance(comment, body) ? nearest : null;
+	}
+
+	private int distance(final CtComment comment, final CtElement element) {
+		SourcePosition elementPosition = element.getPosition();
+		SourcePosition commentPosition = comment.getPosition();
+		if (elementPosition.getSourceEnd() < commentPosition.getSourceStart()) {
+			return commentPosition.getSourceStart() - elementPosition.getSourceEnd();
+		}
+		if (elementPosition.getSourceStart() > commentPosition.getSourceEnd()) {
+			return elementPosition.getSourceStart() - commentPosition.getSourceEnd();
+		}
+		return 0;
+	}
+
 	private void insertCommentInAST(final CtComment comment) {
 		CtElement commentParent = findCommentParent(comment);
 		if (commentParent instanceof CtPackageDeclaration || commentParent instanceof CtCompilationUnit) {
@@ -482,14 +564,19 @@ public class JDTCommentBuilder {
 				if (e.getExpression() != null && e.getParameters().isEmpty()) {
 					e.getExpression().addComment(comment);
 				} else if (e.getExpression() != null && !e.getParameters().isEmpty()) {
-					CtParameter<?> lastParameter = e.getParameters().get(e.getParameters().size() - 1);
-					if (comment.getPosition().getSourceStart() > lastParameter.getPosition().getSourceEnd()) {
+					CtParameter<?> parameter = nearestLambdaParameter(comment, e, e.getExpression());
+					if (parameter != null) {
+						parameter.addComment(comment);
+					} else {
 						e.getExpression().addComment(comment);
+					}
+				} else if (e.getBody() != null) {
+					CtParameter<?> parameter = nearestLambdaParameter(comment, e, e.getBody());
+					if (parameter != null) {
+						parameter.addComment(comment);
 					} else {
 						e.addComment(comment);
 					}
-				} else if (e.getBody() != null) {
-					e.addComment(comment);
 				}
 			}
 

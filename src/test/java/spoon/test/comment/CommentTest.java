@@ -1207,6 +1207,7 @@ public class CommentTest {
 		assertEquals("comment4", ((CtAnnotationMethod) annotationMethods[3]).getComments().get(0).getContent());
 	}
 
+  @Test
   public void testLambdaComments() {
 		//contract: comments in lambdas should be properly added to the AST
 		Launcher launcher = new Launcher();
