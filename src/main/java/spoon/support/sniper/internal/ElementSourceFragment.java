@@ -39,6 +39,7 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.function.Consumer;
@@ -253,10 +254,16 @@ public class ElementSourceFragment implements SourceFragment {
 		SourcePosition parentPos = parent.getPosition();
 		SourcePosition childPos = child.getPosition();
 
-		return parentPos.getFile().equals(childPos.getFile())
-				// we always consider the children of a compilation unit to be from the same file,
-				// as this is required e.g. to support sniper printing of renamed classes
-				|| parent instanceof CtCompilationUnit;
+		// we always consider the children of a compilation unit to be from the same file,
+		// as this is required e.g. to support sniper printing of renamed classes
+		// getFile() is null for virtual files; fall back to compilation unit identity
+		// so elements from different virtual files are not treated as same-file
+		if (parentPos.getFile() == null || childPos.getFile() == null) {
+			return parent instanceof CtCompilationUnit
+					|| parentPos.getCompilationUnit() == childPos.getCompilationUnit();
+		}
+		return parent instanceof CtCompilationUnit
+				|| Objects.equals(parentPos.getFile(), childPos.getFile());
 	}
 
 	private RoleHandler getRoleHandler(CtRole roleInParent, SourcePositionHolder otherElement) {
