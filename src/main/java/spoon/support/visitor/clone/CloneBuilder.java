@@ -30,7 +30,7 @@ public class CloneBuilder extends spoon.reflect.visitor.CtInheritanceScanner {
 	}
 
 	private java.util.Set<spoon.support.reflect.CtExtendedModifier> clone(java.util.Set<spoon.support.reflect.CtExtendedModifier> modifiers) {
-		java.util.Set<spoon.support.reflect.CtExtendedModifier> result = new java.util.HashSet<>();
+		java.util.Set<spoon.support.reflect.CtExtendedModifier> result = new java.util.LinkedHashSet<>();
 		for (spoon.support.reflect.CtExtendedModifier modifier : modifiers) {
 			spoon.support.reflect.CtExtendedModifier clone = new spoon.support.reflect.CtExtendedModifier(modifier.getKind(), modifier.isImplicit());
 			clone.setPosition(modifier.getPosition());
