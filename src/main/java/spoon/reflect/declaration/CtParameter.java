@@ -7,6 +7,7 @@
  */
 package spoon.reflect.declaration;
 
+import org.jspecify.annotations.Nullable;
 import spoon.reflect.code.CtExpression;
 import spoon.reflect.reference.CtParameterReference;
 import spoon.support.DerivedProperty;
@@ -48,9 +49,13 @@ public interface CtParameter<T> extends CtVariable<T>, CtShadowable {
 	@PropertySetter(role = IS_VARARGS)
 	<C extends CtParameter<T>> C setVarArgs(boolean varArgs);
 
-	/** overriding the return type */
+	/**
+	 * {@inheritDoc}
+	 * If the parameter is <a href="https://openjdk.org/jeps/456">unnamed</a>, {@code null} is returned.
+	 */
 	@Override
 	@DerivedProperty
+	@Nullable
 	CtParameterReference<T> getReference();
 
 	@Override

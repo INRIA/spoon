@@ -7,6 +7,7 @@
  */
 package spoon.support.reflect.code;
 
+import org.jspecify.annotations.Nullable;
 import spoon.reflect.ModelElementContainerDefaultCapacities;
 import spoon.reflect.annotations.MetamodelPropertyField;
 import spoon.reflect.code.CtCatchVariable;
@@ -57,7 +58,10 @@ public class CtCatchVariableImpl<T> extends CtCodeElementImpl implements CtCatch
 	}
 
 	@Override
-	public CtCatchVariableReference<T> getReference() {
+	public @Nullable CtCatchVariableReference<T> getReference() {
+		if (isUnnamed()) {
+			return null;
+		}
 		return getFactory().Code().createCatchVariableReference(this);
 	}
 
