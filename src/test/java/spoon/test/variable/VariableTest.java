@@ -226,4 +226,36 @@ public class VariableTest {
 			assertThat(line).contains(variable.toString());
 		}
 	}
+
+	@ModelTest(code = """
+		class A {
+			int m(String s) {
+				try {
+					return Integer.parseInt(s);
+				} catch (NumberFormatException _) {
+					return 0;
+				}
+			}
+		}
+		""", complianceLevel = 22)
+	void testGetReferenceOfUnnamedCatchVariable(CtModel model) {
+		// contract: an unnamed catch variable can not be referenced, therefore getReference returns null
+		CtCatchVariable<?> catchVariable = model.getElements(new TypeFilter<>(CtCatchVariable.class)).get(0);
+
+		assertThat(catchVariable.isUnnamed()).isTrue();
+		assertThat(catchVariable.getReference()).isNull();
+	}
+
+	@ModelTest(code = """
+		class A {
+			java.util.function.Function<String, String> f = _ -> "";
+		}
+		""", complianceLevel = 22)
+	void testGetReferenceOfUnnamedLambdaParameter(CtModel model) {
+		// contract: an unnamed lambda parameter can not be referenced, therefore getReference returns null
+		CtParameter<?> parameter = model.getElements(new TypeFilter<>(CtParameter.class)).get(0);
+
+		assertThat(parameter.isUnnamed()).isTrue();
+		assertThat(parameter.getReference()).isNull();
+	}
 }

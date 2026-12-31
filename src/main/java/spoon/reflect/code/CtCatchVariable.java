@@ -7,6 +7,7 @@
  */
 package spoon.reflect.code;
 
+import org.jspecify.annotations.Nullable;
 import spoon.reflect.declaration.CtMultiTypedElement;
 import spoon.reflect.declaration.CtTypedElement;
 import spoon.reflect.declaration.CtVariable;
@@ -28,8 +29,13 @@ public interface CtCatchVariable<T> extends CtVariable<T>, CtMultiTypedElement, 
 	 *
 	 * @see spoon.reflect.declaration.CtNamedElement#getReference()
 	 */
+	/**
+	 * {@inheritDoc}
+	 * If the catch variable is <a href="https://openjdk.org/jeps/456">unnamed</a>, {@code null} is returned.
+	 */
 	@Override
 	@DerivedProperty
+	@Nullable
 	CtCatchVariableReference<T> getReference();
 
 	@Override

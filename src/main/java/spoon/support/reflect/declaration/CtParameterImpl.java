@@ -7,6 +7,7 @@
  */
 package spoon.support.reflect.declaration;
 
+import org.jspecify.annotations.Nullable;
 import spoon.reflect.annotations.MetamodelPropertyField;
 import spoon.reflect.code.CtExpression;
 import spoon.reflect.declaration.CtExecutable;
@@ -63,7 +64,10 @@ public class CtParameterImpl<T> extends CtNamedElementImpl implements CtParamete
 	}
 
 	@Override
-	public CtParameterReference<T> getReference() {
+	public @Nullable CtParameterReference<T> getReference() {
+		if (isUnnamed()) {
+			return null;
+		}
 		return getFactory().Executable().createParameterReference(this);
 	}
 

@@ -7,6 +7,7 @@
  */
 package spoon.reflect.code;
 
+import org.jspecify.annotations.Nullable;
 import spoon.reflect.annotations.PropertyGetter;
 import spoon.reflect.annotations.PropertySetter;
 import spoon.reflect.declaration.CtVariable;
@@ -56,6 +57,7 @@ public interface CtLocalVariable<T> extends CtStatement, CtVariable<T>, CtRHSRec
 	 */
 	@Override
 	@DerivedProperty
+	@Nullable
 	CtLocalVariableReference<T> getReference();
 
 	/**
