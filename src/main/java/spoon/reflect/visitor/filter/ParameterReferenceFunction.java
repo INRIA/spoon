@@ -22,11 +22,14 @@ import spoon.reflect.reference.CtParameterReference;
  *   .forEach((CtParameterReference ref)->...process references...);
  * }
  * </pre>
+ *
+ * @deprecated use {@link Variables#references(spoon.reflect.declaration.CtVariable)} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class ParameterReferenceFunction extends LocalVariableReferenceFunction {
 
 	public ParameterReferenceFunction() {
-		super(CtParameter.class, CtParameterReference.class);
+		super(CtParameter.class);
 	}
 
 	/**
@@ -35,6 +38,6 @@ public class ParameterReferenceFunction extends LocalVariableReferenceFunction {
 	 * @param parameter - the parameter declaration which is searched in scope of input element
 	 */
 	public ParameterReferenceFunction(CtParameter<?> parameter) {
-		super(CtParameter.class, CtParameterReference.class, parameter);
+		super(CtParameter.class, parameter);
 	}
 }

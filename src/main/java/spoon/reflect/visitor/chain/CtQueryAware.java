@@ -14,7 +14,10 @@ package spoon.reflect.visitor.chain;
  *
  * Not meant to be implemented directly, only in conjunction with
  * {@link CtConsumableFunction}, {@link CtFunction} or {@link spoon.reflect.visitor.Filter}.
+ *
+ * @deprecated streams are short-circuited without support of the functions, see {@link java.util.stream.Stream#findFirst()}
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public interface CtQueryAware {
 	/**
 	 * This method is called when the filter/function is added as a step to a {@link CtQuery} by the query engine ({@link CtQueryImpl}).

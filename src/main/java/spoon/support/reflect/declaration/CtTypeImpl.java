@@ -42,10 +42,9 @@ import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.visitor.DefaultJavaPrettyPrinter;
 import spoon.reflect.visitor.EarlyTerminatingScanner;
 import spoon.reflect.visitor.Query;
-import spoon.reflect.visitor.chain.CtConsumer;
-import spoon.reflect.visitor.filter.AllTypeMembersFunction;
 import spoon.reflect.visitor.filter.NamedElementFilter;
 import spoon.reflect.visitor.filter.ReferenceTypeFilter;
+import spoon.reflect.visitor.filter.TypeHierarchy;
 import spoon.support.DerivedProperty;
 import spoon.support.adaption.TypeAdaptor;
 import spoon.support.UnsettableProperty;
@@ -236,7 +235,10 @@ public abstract class CtTypeImpl<T> extends CtNamedElementImpl implements CtType
 
 	@Override
 	public CtFieldReference<?> getDeclaredOrInheritedField(String fieldName) {
-		CtField<?> field = map(new AllTypeMembersFunction(CtField.class)).select(new NamedElementFilter<>(CtField.class, fieldName)).first();
+		CtField<?> field = TypeHierarchy.of(this).members(CtField.class)
+			.filter(new NamedElementFilter<>(CtField.class, fieldName)::matches)
+			.findFirst()
+			.orElse(null);
 		return field == null ? null : field.getReference();
 	}
 
@@ -568,12 +570,7 @@ public abstract class CtTypeImpl<T> extends CtNamedElementImpl implements CtType
 	@Override
 	public List<CtFieldReference<?>> getAllFields() {
 		final List<CtFieldReference<?>> fields = new ArrayList<>();
-		map(new AllTypeMembersFunction(CtField.class)).forEach(new CtConsumer<CtField<?>>() {
-			@Override
-			public void accept(CtField<?> field) {
-				fields.add(field.getReference());
-			}
-		});
+		TypeHierarchy.of(this).members(CtField.class).forEach(field -> fields.add(field.getReference()));
 		return fields;
 	}
 
@@ -942,17 +939,14 @@ public abstract class CtTypeImpl<T> extends CtNamedElementImpl implements CtType
 	public Set<CtMethod<?>> getAllMethods() {
 		final Set<CtMethod<?>> l = new HashSet<>();
 		TypeAdaptor typeAdaptor = new TypeAdaptor(this);
-		map(new AllTypeMembersFunction(CtMethod.class)).forEach(new CtConsumer<CtMethod<?>>() {
-			@Override
-			public void accept(CtMethod<?> currentMethod) {
-				for (CtMethod<?> alreadyVisitedMethod : l) {
-					if (typeAdaptor.isConflicting(currentMethod, alreadyVisitedMethod)) {
-						return;
-					}
+		TypeHierarchy.of(this).members(CtMethod.class).forEach(currentMethod -> {
+			for (CtMethod<?> alreadyVisitedMethod : l) {
+				if (typeAdaptor.isConflicting(currentMethod, alreadyVisitedMethod)) {
+					return;
 				}
-
-				l.add(currentMethod);
 			}
+
+			l.add(currentMethod);
 		});
 		return Collections.unmodifiableSet(l);
 	}

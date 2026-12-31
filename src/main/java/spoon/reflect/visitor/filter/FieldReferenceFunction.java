@@ -26,7 +26,10 @@ import spoon.reflect.visitor.chain.CtConsumer;
  *   .forEach((CtFieldReference ref)->...process references...);
  * }
  * </pre>
+ *
+ * @deprecated use {@link Variables#references(spoon.reflect.declaration.CtVariable)} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class FieldReferenceFunction implements CtConsumableFunction<CtElement> {
 	private final CtField<?> field;
 
@@ -52,8 +55,6 @@ public class FieldReferenceFunction implements CtConsumableFunction<CtElement> {
 		} else {
 			scope = fieldOrScope;
 		}
-		scope
-			.filterChildren(new DirectReferenceFilter<CtFieldReference<?>>(field.getReference()))
-			.forEach(outputConsumer);
+		Variables.references(field, scope).forEach(outputConsumer::accept);
 	}
 }

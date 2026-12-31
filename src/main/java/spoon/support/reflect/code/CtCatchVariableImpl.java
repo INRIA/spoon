@@ -21,7 +21,7 @@ import spoon.reflect.path.CtRole;
 import spoon.reflect.reference.CtCatchVariableReference;
 import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.visitor.CtVisitor;
-import spoon.reflect.visitor.filter.SuperInheritanceHierarchyFunction;
+import spoon.reflect.visitor.filter.TypeHierarchy;
 import spoon.support.DerivedProperty;
 import spoon.support.UnsettableProperty;
 import spoon.support.reflect.CtExtendedModifier;
@@ -76,10 +76,11 @@ public class CtCatchVariableImpl<T> extends CtCodeElementImpl implements CtCatch
 			return (CtTypeReference<T>) types.get(0);
 		}
 		//compute common super type of exceptions
-		List<CtTypeReference<?>> superTypesOfFirst = types.get(0).map(new SuperInheritanceHierarchyFunction()
+		List<CtTypeReference<?>> superTypesOfFirst = TypeHierarchy.of(types.get(0))
 				.includingInterfaces(false)
 				.includingSelf(true)
-				.returnTypeReferences(true)).list();
+				.supertypeReferences()
+				.toList();
 		if (superTypesOfFirst.isEmpty()) {
 			return null;
 		}

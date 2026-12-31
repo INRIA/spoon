@@ -7,7 +7,6 @@
  */
 package spoon.reflect.visitor.filter;
 
-import spoon.reflect.code.CtCatch;
 import spoon.reflect.code.CtCatchVariable;
 import spoon.reflect.visitor.chain.CtConsumableFunction;
 import spoon.reflect.visitor.chain.CtConsumer;
@@ -29,7 +28,10 @@ import spoon.reflect.visitor.chain.CtScannerListener;
  * var.map(new CatchVariableScopeFunction()).forEach(...process result...);
  * }
  * </pre>
+ *
+ * @deprecated use {@link Variables#scope(spoon.reflect.declaration.CtVariable)} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class CatchVariableScopeFunction implements CtConsumableFunction<CtCatchVariable<?>> {
 	private final CtScannerListener listener;
 
@@ -42,9 +44,6 @@ public class CatchVariableScopeFunction implements CtConsumableFunction<CtCatchV
 
 	@Override
 	public void apply(CtCatchVariable<?> catchVariable, CtConsumer<Object> outputConsumer) {
-		catchVariable
-			.getParent(CtCatch.class).getBody()
-			.map(new CtScannerFunction().setListener(this.listener))
-			.forEach(outputConsumer);
+		Variables.scope(catchVariable, listener).forEach(outputConsumer::accept);
 	}
 }

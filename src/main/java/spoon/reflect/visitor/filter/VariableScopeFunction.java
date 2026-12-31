@@ -27,7 +27,10 @@ import spoon.reflect.visitor.chain.CtConsumer;
  * <li>CtCatchVariable - try - catch variable
  * </ul>
  * and returning all the CtElements, which exists in visibility scope of this variable.
+ *
+ * @deprecated use {@link Variables#scope(spoon.reflect.declaration.CtVariable)} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class VariableScopeFunction implements CtConsumableFunction<CtVariable<?>> {
 
 	protected final Visitor visitor = new Visitor();

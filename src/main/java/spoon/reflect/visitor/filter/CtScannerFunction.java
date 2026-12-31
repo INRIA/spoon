@@ -23,7 +23,10 @@ import spoon.reflect.visitor.chain.ScanningMode;
  * <br>
  * In particular, one can a register a {@link CtScannerListener}, it is called-back when entering/exiting each scanned AST node
  * and it drives the scanning process (see {@link ScanningMode}).
+ *
+ * @deprecated use {@link spoon.reflect.declaration.CtElement#descendants()} or {@link spoon.reflect.visitor.CtWalker} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class CtScannerFunction implements CtConsumableFunction<CtElement>, CtQueryAware {
 
 	private final Scanner scanner;

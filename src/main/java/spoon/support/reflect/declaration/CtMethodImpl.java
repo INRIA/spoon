@@ -20,7 +20,7 @@ import spoon.reflect.declaration.ModifierKind;
 import spoon.reflect.path.CtRole;
 import spoon.reflect.reference.CtTypeReference;
 import spoon.reflect.visitor.CtVisitor;
-import spoon.reflect.visitor.filter.AllTypeMembersFunction;
+import spoon.reflect.visitor.filter.TypeHierarchy;
 import spoon.support.adaption.TypeAdaptor;
 import spoon.support.reflect.CtExtendedModifier;
 import spoon.support.reflect.CtModifierHandler;
@@ -217,7 +217,7 @@ public class CtMethodImpl<T> extends CtExecutableImpl<T> implements CtMethod<T> 
 
 		// first collect potential declarations of this method in the type hierarchy
 		TypeAdaptor context = new TypeAdaptor(this.getDeclaringType());
-		getDeclaringType().map(new AllTypeMembersFunction(CtMethod.class)).forEach((CtMethod<?> m) -> {
+		TypeHierarchy.of(getDeclaringType()).members(CtMethod.class).forEach(m -> {
 			if (m != this && context.isOverriding(this, m)) {
 				s.add(m);
 			}

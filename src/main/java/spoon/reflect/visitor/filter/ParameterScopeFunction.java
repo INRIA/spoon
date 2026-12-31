@@ -7,7 +7,6 @@
  */
 package spoon.reflect.visitor.filter;
 
-import spoon.reflect.declaration.CtExecutable;
 import spoon.reflect.declaration.CtParameter;
 import spoon.reflect.visitor.chain.CtConsumableFunction;
 import spoon.reflect.visitor.chain.CtConsumer;
@@ -29,7 +28,10 @@ import spoon.reflect.visitor.chain.CtScannerListener;
  * param.map(new ParameterScopeFunction()).forEach(...process result...);
  * }
  * </pre>
+ *
+ * @deprecated use {@link Variables#scope(spoon.reflect.declaration.CtVariable)} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class ParameterScopeFunction implements CtConsumableFunction<CtParameter<?>> {
 	private final CtScannerListener listener;
 
@@ -42,13 +44,6 @@ public class ParameterScopeFunction implements CtConsumableFunction<CtParameter<
 
 	@Override
 	public void apply(CtParameter<?> parameter, CtConsumer<Object> outputConsumer) {
-		CtExecutable<?> exec = parameter.getParent(CtExecutable.class);
-		if (exec == null) {
-			//cannot search for parameter references of parameter which has no executable
-			return;
-		}
-		exec
-			.map(new CtScannerFunction().setListener(this.listener))
-			.forEach(outputConsumer);
+		Variables.scope(parameter, listener).forEach(outputConsumer::accept);
 	}
 }

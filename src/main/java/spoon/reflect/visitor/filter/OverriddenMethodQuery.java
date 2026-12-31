@@ -8,17 +8,18 @@
 package spoon.reflect.visitor.filter;
 
 import spoon.reflect.declaration.CtMethod;
-import spoon.reflect.declaration.CtPackage;
 import spoon.reflect.visitor.chain.CtConsumableFunction;
 import spoon.reflect.visitor.chain.CtConsumer;
 
 /**
  * Gets all overridden method from the method given.
+ *
+ * @deprecated use {@link Methods#overridden(CtMethod)} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class OverriddenMethodQuery implements CtConsumableFunction<CtMethod<?>> {
 	@Override
 	public void apply(CtMethod<?> input, CtConsumer<Object> outputConsumer) {
-		CtPackage searchScope = input.getFactory().Package().getRootPackage();
-		searchScope.filterChildren(new OverriddenMethodFilter(input)).forEach(outputConsumer);
+		Methods.overridden(input).forEach(outputConsumer::accept);
 	}
 }

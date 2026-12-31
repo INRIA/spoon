@@ -21,7 +21,10 @@ import spoon.reflect.declaration.CtEnumValue;
  *   .forEach((CtEnumValueReference ref)->...process references...);
  * }
  * </pre>
+ *
+ * @deprecated use {@link Variables#references(spoon.reflect.declaration.CtVariable)} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public class EnumValueReferenceFunction extends FieldReferenceFunction {
 	/**
 	 * Creates a new {@link EnumValueReferenceFunction}.

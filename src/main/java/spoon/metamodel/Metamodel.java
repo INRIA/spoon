@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
@@ -41,8 +42,7 @@ import spoon.reflect.factory.Factory;
 import spoon.reflect.factory.FactoryImpl;
 import spoon.reflect.path.CtRole;
 import spoon.reflect.reference.CtTypeReference;
-import spoon.reflect.visitor.filter.AllTypeMembersFunction;
-import spoon.reflect.visitor.filter.TypeFilter;
+import spoon.reflect.visitor.filter.TypeHierarchy;
 import spoon.support.DefaultCoreFactory;
 import spoon.support.StandardEnvironment;
 import spoon.support.adaption.TypeAdaptor;
@@ -273,8 +273,8 @@ public class Metamodel {
 		}
 
 		//search for all interfaces of spoon model and create MetamodelConcepts for them
-		factory.getModel().filterChildren(new TypeFilter<>(CtInterface.class))
-			.forEach((CtInterface<?> iface) -> {
+		factory.getModel().elements(CtInterface.class)
+			.forEach(iface -> {
 				if (MODEL_IFACE_PACKAGES.contains(iface.getPackage().getQualifiedName())) {
 					getOrCreateConcept(iface);
 				}
@@ -563,18 +563,13 @@ public class Metamodel {
 		if (annotation == null) {
 			CtType<?> declType = method.getDeclaringType();
 			TypeAdaptor typeAdaptor = new TypeAdaptor(declType);
-			annotation = declType.map(new AllTypeMembersFunction(CtMethod.class)).map((CtMethod<?> currentMethod) -> {
-				if (method == currentMethod) {
-					return null;
-				}
-				if (typeAdaptor.isConflicting(method, currentMethod)) {
-					CtAnnotation<A> annotation2 = currentMethod.getAnnotation(annotationType);
-					if (annotation2 != null) {
-						return annotation2;
-					}
-				}
-				return null;
-			}).first();
+			annotation = TypeHierarchy.of(declType).members(CtMethod.class)
+				.map(currentMethod -> (CtMethod<?>) currentMethod)
+				.filter(currentMethod -> method != currentMethod && typeAdaptor.isConflicting(method, currentMethod))
+				.map(currentMethod -> currentMethod.getAnnotation(annotationType))
+				.filter(Objects::nonNull)
+				.findFirst()
+				.orElse(null);
 		}
 		return annotation;
 	}

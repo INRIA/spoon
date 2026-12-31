@@ -97,7 +97,7 @@ public class TemplateMatcher implements Filter<CtElement> {
 	 * @return the matched elements
 	 */
 	public <T extends CtElement> List<T> find(final CtElement targetRoot) {
-		return targetRoot.filterChildren(this).list();
+		return (List<T>) targetRoot.getElements(this);
 	}
 
 	/**

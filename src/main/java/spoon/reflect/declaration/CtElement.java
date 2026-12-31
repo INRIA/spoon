@@ -15,7 +15,9 @@ import spoon.reflect.cu.SourcePositionHolder;
 import spoon.reflect.path.CtPath;
 import spoon.reflect.path.CtRole;
 import spoon.reflect.reference.CtTypeReference;
+import spoon.reflect.visitor.CtScanner;
 import spoon.reflect.visitor.CtVisitable;
+import spoon.reflect.visitor.CtWalker;
 import spoon.reflect.visitor.Filter;
 import spoon.reflect.visitor.Root;
 import spoon.reflect.visitor.chain.CtQueryable;
@@ -31,7 +33,9 @@ import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static spoon.reflect.path.CtRole.ANNOTATION;
 import static spoon.reflect.path.CtRole.COMMENT;
@@ -221,6 +225,42 @@ public interface CtElement extends FactoryAccessor, CtVisitable, Cloneable, CtQu
 	 * If the receiver (this) matches the filter, it is also returned
 	 */
 	<E extends CtElement> List<E> getElements(Filter<E> filter);
+
+	/**
+	 * Returns this element and all its children recursively, in the order in which {@link CtScanner} visits them.
+	 * The stream is lazy. Collect it before modifying the visited elements.
+	 *
+	 * @return this element and its descendants
+	 */
+	@Experimental
+	default Stream<CtElement> descendants() {
+		return CtWalker.of(this).stream();
+	}
+
+	/**
+	 * Returns this element and all its children recursively, restricted to the given type.
+	 * The stream is lazy. Collect it before modifying the visited elements.
+	 *
+	 * @param type the class of the elements, for example {@code CtInvocation.class}
+	 * @param <T> the type of the elements
+	 * @return the matching elements in scanning order
+	 */
+	@Experimental
+	default <T extends CtElement> Stream<T> descendants(Class<T> type) {
+		return descendants().filter(type::isInstance).map(type::cast);
+	}
+
+	/**
+	 * Returns the parents of this element, starting with the direct parent.
+	 *
+	 * @return the parents up to the unnamed module or to the first element without an initialized parent
+	 */
+	@Experimental
+	default Stream<CtElement> ancestors() {
+		CtElement root = getFactory().getModel().getUnnamedModule();
+		return Stream.<CtElement>iterate(this, Objects::nonNull,
+			element -> element != root && element.isParentInitialized() ? element.getParent() : null).skip(1);
+	}
 
 	/**
 	 * Sets the position of this element and all its children element. Note that

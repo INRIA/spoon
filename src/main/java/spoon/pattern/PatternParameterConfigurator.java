@@ -7,6 +7,7 @@
  */
 package spoon.pattern;
 
+import org.jspecify.annotations.Nullable;
 import spoon.SpoonException;
 import spoon.metamodel.Metamodel;
 import spoon.pattern.internal.ValueConvertor;
@@ -50,12 +51,12 @@ import spoon.reflect.reference.CtVariableReference;
 import spoon.reflect.visitor.CtScanner;
 import spoon.reflect.visitor.Filter;
 import spoon.reflect.visitor.chain.CtQueryable;
-import spoon.reflect.visitor.filter.AllTypeMembersFunction;
 import spoon.reflect.visitor.filter.InvocationFilter;
 import spoon.reflect.visitor.filter.NamedElementFilter;
-import spoon.reflect.visitor.filter.PotentialVariableDeclarationFunction;
-import spoon.reflect.visitor.filter.VariableReferenceFunction;
+import spoon.reflect.visitor.filter.TypeHierarchy;
+import spoon.reflect.visitor.filter.Variables;
 import spoon.support.Experimental;
+import spoon.support.visitor.FilterMatcher;
 import spoon.template.Parameter;
 import spoon.template.Template;
 import spoon.template.TemplateParameter;
@@ -64,6 +65,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import static spoon.pattern.PatternBuilder.getLocalTypeRefBySimpleName;
 
@@ -102,8 +104,15 @@ public class PatternParameterConfigurator {
 		return this;
 	}
 
+	/**
+	 * Creates queries on the pattern model.
+	 *
+	 * @return the pattern model
+	 * @deprecated select the elements with {@link #byFilter(Filter)} or {@link #byElement(CtElement...)}
+	 */
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	public CtQueryable queryModel() {
-		return patternBuilder.patternQuery;
+		return patternBuilder.createPatternQuery();
 	}
 
 	private AbstractParameterInfo getParameterInfo(String parameterName, boolean createIfNotExist) {
@@ -188,14 +197,15 @@ public class PatternParameterConfigurator {
 	public PatternParameterConfigurator byType(String typeQualifiedName) {
 		ParameterInfo pi = getCurrentParameter();
 		//substitute all references with same qualified name (ignoring actual type arguments) to that type
-		queryModel().filterChildren((CtTypeReference<?> typeRef) -> typeRef.getQualifiedName().equals(typeQualifiedName))
-			.forEach((CtTypeReference<?> typeRef) -> {
+		patternBuilder.modelElements(CtTypeReference.class)
+			.filter(typeRef -> typeRef.getQualifiedName().equals(typeQualifiedName))
+			.forEach(typeRef -> {
 				addSubstitutionRequest(pi, typeRef);
 			});
 		/**
 		 * If Type itself is found part of model, then substitute it's simple name too
 		 */
-		CtType<?> type2 = queryModel().filterChildren((CtType<?> t) -> t.getQualifiedName().equals(typeQualifiedName)).first();
+		CtType<?> type2 = findTypeInModel(typeQualifiedName);
 		if (type2 != null) {
 			//Substitute name of template too
 			addSubstitutionRequest(pi, type2, CtRole.NAME);
@@ -212,15 +222,16 @@ public class PatternParameterConfigurator {
 	public PatternParameterConfigurator byType(CtTypeReference<?> type) {
 		ParameterInfo pi = getCurrentParameter();
 		//substitute all references (with same actual type arguments too) to that type
-		queryModel().filterChildren((CtTypeReference<?> typeRef) -> typeRef.equals(type))
-			.forEach((CtTypeReference<?> typeRef) -> {
+		patternBuilder.modelElements(CtTypeReference.class)
+			.filter(typeRef -> typeRef.equals(type))
+			.forEach(typeRef -> {
 				addSubstitutionRequest(pi, typeRef);
 			});
 		/**
 		 * If Type itself is found part of model, then substitute it's simple name too
 		 */
 		String typeQName = type.getQualifiedName();
-		CtType<?> type2 = queryModel().filterChildren((CtType<?> t) -> t.getQualifiedName().equals(typeQName)).first();
+		CtType<?> type2 = findTypeInModel(typeQName);
 		if (type2 != null) {
 			//Substitute name of template too
 			ComputedParameterInfo piName = new ComputedParameterInfo(SimpleNameOfTypeReferenceParameterComputer.INSTANCE, pi);
@@ -262,7 +273,7 @@ public class PatternParameterConfigurator {
 	 * @return this to support fluent API
 	 */
 	public PatternParameterConfigurator byVariable(String variableName) {
-		CtVariable<?> var = queryModel().map(new PotentialVariableDeclarationFunction(variableName)).first();
+		CtVariable<?> var = findVariableDeclaration(variableName);
 		if (var != null) {
 			byVariable(var);
 		}	//else may be we should fail?
@@ -276,16 +287,27 @@ public class PatternParameterConfigurator {
 	 */
 	public PatternParameterConfigurator byVariable(CtVariable<?> variable) {
 		ParameterInfo pi = getCurrentParameter();
-		CtQueryable root = queryModel();
-		if (patternBuilder.isInModel(variable)) {
-			//variable is part of model, start search from variable
-			root = variable;
-		}
-		root.map(new VariableReferenceFunction(variable))
-			.forEach((CtVariableReference<?> varRef) -> {
+		//if variable is part of model, start search from variable
+		Stream<CtElement> searchScopes = patternBuilder.isInModel(variable) ? Stream.of(variable) : patternBuilder.modelRoots();
+		searchScopes.flatMap(searchScope -> Variables.references(variable, searchScope))
+			.forEach(varRef -> {
 				addSubstitutionRequest(pi, varRef);
 			});
 		return this;
+	}
+
+	private @Nullable CtType<?> findTypeInModel(String qualifiedName) {
+		return patternBuilder.modelElements(CtType.class)
+			.filter(type -> type.getQualifiedName().equals(qualifiedName))
+			.findFirst()
+			.orElse(null);
+	}
+
+	private @Nullable CtVariable<?> findVariableDeclaration(String variableName) {
+		return patternBuilder.modelRoots()
+			.flatMap(root -> Variables.declarationCandidates(root, variableName))
+			.findFirst()
+			.orElse(null);
 	}
 
 	/**
@@ -295,8 +317,10 @@ public class PatternParameterConfigurator {
 	 */
 	public PatternParameterConfigurator byInvocation(CtMethod<?> method) {
 		ParameterInfo pi = getCurrentParameter();
-		queryModel().filterChildren(new InvocationFilter(method))
-			.forEach((CtInvocation<?> inv) -> {
+		InvocationFilter isInvocationOfMethod = new InvocationFilter(method);
+		patternBuilder.modelElements(CtInvocation.class)
+			.filter(inv -> isInvocationOfMethod.matches(inv))
+			.forEach(inv -> {
 				addSubstitutionRequest(pi, inv);
 			});
 		return this;
@@ -319,11 +343,13 @@ public class PatternParameterConfigurator {
 	 * @return {@link PatternParameterConfigurator} to support fluent API
 	 */
 	public PatternParameterConfigurator byFieldAccessOnVariable(String varName) {
-		CtVariable<?> var = queryModel().map(new PotentialVariableDeclarationFunction(varName)).first();
+		CtVariable<?> var = findVariableDeclaration(varName);
 		if (var != null) {
 			createPatternParameterForVariable(var);
 		} else {
-			List<CtVariable<?>> vars = queryModel().filterChildren(new NamedElementFilter(CtVariable.class, varName)).list();
+			List<CtVariable> vars = patternBuilder.modelElements(CtVariable.class)
+				.filter(new NamedElementFilter<>(CtVariable.class, varName)::matches)
+				.toList();
 			if (vars.size() > 1) {
 				throw new SpoonException("Ambiguous variable " + varName);
 			} else if (vars.size() == 1) {
@@ -339,17 +365,17 @@ public class PatternParameterConfigurator {
 	 * @return this to support fluent API
 	 */
 	private void createPatternParameterForVariable(CtVariable<?> variable) {
-		CtQueryable searchScope;
+		Stream<CtElement> searchScopes;
 		if (patternBuilder.isInModel(variable)) {
 			addSubstitutionRequest(
 					parameter(variable.getSimpleName()).getCurrentParameter(),
 					variable);
-			searchScope = variable;
+			searchScopes = Stream.of(variable);
 		} else {
-			searchScope = queryModel();
+			searchScopes = patternBuilder.modelRoots();
 		}
-		searchScope.map(new VariableReferenceFunction(variable))
-				.forEach((CtVariableReference<?> varRef) -> {
+		searchScopes.flatMap(searchScope -> Variables.references(variable, searchScope))
+				.forEach(varRef -> {
 					CtFieldRead<?> fieldRead = varRef.getParent(CtFieldRead.class);
 					if (fieldRead != null) {
 						addSubstitutionRequest(
@@ -383,7 +409,7 @@ public class PatternParameterConfigurator {
 	 */
 	public PatternParameterConfigurator byTemplateParameter(Map<String, Object> parameterValues) {
 		CtType<?> templateType = patternBuilder.getTemplateTypeRef().getTypeDeclaration();
-		templateType.map(new AllTypeMembersFunction()).forEach((CtTypeMember typeMember) -> {
+		TypeHierarchy.of(templateType).members().forEach(typeMember -> {
 			configureByTemplateParameter(templateType, parameterValues, typeMember);
 		});
 		return this;
@@ -458,9 +484,9 @@ public class PatternParameterConfigurator {
 						 * by that CtLiteral or qualified name of CtTypeReference
 						 */
 						ParameterInfo pi = parameter(parameterName).getCurrentParameter();
-						queryModel().filterChildren((CtInvocation<?> inv) -> {
+						patternBuilder.modelElements(CtInvocation.class).filter(inv -> {
 							return inv.getExecutable().getSimpleName().equals(stringMarker);
-						}).forEach((CtInvocation<?> inv) -> {
+						}).forEach(inv -> {
 							addSubstitutionRequest(pi, inv);
 						});
 					}
@@ -552,8 +578,8 @@ public class PatternParameterConfigurator {
 	 */
 	public PatternParameterConfigurator byTemplateParameterReference(CtVariable<?> variable) {
 		ParameterInfo pi = getCurrentParameter();
-		queryModel().map(new VariableReferenceFunction(variable))
-			.forEach((CtVariableReference<?> varRef) -> {
+		patternBuilder.modelRoots().flatMap(root -> Variables.references(variable, root))
+			.forEach(varRef -> {
 				/*
 				 * the target of substitution is always the invocation of TemplateParameter#S()
 				 */
@@ -695,8 +721,9 @@ public class PatternParameterConfigurator {
 	 */
 	public PatternParameterConfigurator byNamedElement(String simpleName) {
 		ParameterInfo pi = getCurrentParameter();
-		queryModel().filterChildren((CtNamedElement named) -> simpleName.equals(named.getSimpleName()))
-			.forEach((CtNamedElement named) -> {
+		patternBuilder.modelElements(CtNamedElement.class)
+			.filter(named -> simpleName.equals(named.getSimpleName()))
+			.forEach(named -> {
 				addSubstitutionRequest(pi, named);
 			});
 		return this;
@@ -716,8 +743,9 @@ public class PatternParameterConfigurator {
 	 */
 	public PatternParameterConfigurator byReferenceName(String simpleName) {
 		ParameterInfo pi = getCurrentParameter();
-		queryModel().filterChildren((CtReference ref) -> simpleName.equals(ref.getSimpleName()))
-			.forEach((CtReference ref) -> {
+		patternBuilder.modelElements(CtReference.class)
+			.filter(ref -> simpleName.equals(ref.getSimpleName()))
+			.forEach(ref -> {
 				addSubstitutionRequest(pi, ref);
 			});
 		return this;
@@ -730,8 +758,8 @@ public class PatternParameterConfigurator {
 	 */
 	public PatternParameterConfigurator byFilter(Filter<?> filter) {
 		ParameterInfo pi = getCurrentParameter();
-		queryModel().filterChildren(filter)
-			.forEach((CtElement ele) -> {
+		patternBuilder.modelElements().filter(FilterMatcher.of(filter))
+			.forEach(ele -> {
 				addSubstitutionRequest(pi, ele);
 			});
 		return this;
@@ -758,8 +786,8 @@ public class PatternParameterConfigurator {
 	 */
 	public PatternParameterConfigurator byRole(CtRole role, Filter<?> filter) {
 		ParameterInfo pi = getCurrentParameter();
-		queryModel().filterChildren(filter)
-			.forEach((CtElement ele) -> {
+		patternBuilder.modelElements().filter(FilterMatcher.of(filter))
+			.forEach(ele -> {
 				addSubstitutionRequest(pi, ele, role);
 			});
 		return this;

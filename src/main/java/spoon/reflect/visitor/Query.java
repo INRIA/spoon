@@ -10,8 +10,7 @@ package spoon.reflect.visitor;
 import spoon.reflect.declaration.CtElement;
 import spoon.reflect.factory.Factory;
 import spoon.reflect.reference.CtReference;
-import spoon.reflect.visitor.chain.CtFunction;
-import spoon.reflect.visitor.filter.TypeFilter;
+import spoon.support.visitor.FilterMatcher;
 
 import java.util.List;
 
@@ -45,7 +44,7 @@ public abstract class Query {
 
 	/**
 	 * Returns all the program elements that match the filter starting from the given rootElement.
-	 * Use {@link spoon.reflect.visitor.chain.CtQueryable#map(CtFunction)} if you need more control on the scanning context of the Filter.
+	 * Use {@link CtWalker} if you need more control on the scanning context of the Filter.
 	 *
 	 * @param <E>
 	 * 		the type of the sought program elements
@@ -56,7 +55,7 @@ public abstract class Query {
 	 */
 	public static <E extends CtElement> List<E> getElements(
 			CtElement rootElement, Filter<E> filter) {
-		return rootElement.filterChildren(filter).list();
+		return rootElement.getElements(filter);
 	}
 
 	/**
@@ -72,10 +71,9 @@ public abstract class Query {
 	 */
 	public static <T extends CtReference> List<T> getReferences(
 			CtElement rootElement, Filter<T> filter) {
-		// note that the new TypeFilter<>(CtReference.class) should not be necessary
-		// thanks to using <T extends CtReference>
+		// restricting the elements to CtReference should not be necessary thanks to using <T extends CtReference>
 		// however, playing safe to satisfy contract in case of type erasure
-		return rootElement.filterChildren(new TypeFilter<>(CtReference.class)).filterChildren(filter).list();
+		return FilterMatcher.listMatches(rootElement.descendants(CtReference.class).flatMap(CtReference::descendants), filter);
 	}
 
 	/**

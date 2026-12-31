@@ -345,6 +345,7 @@ public class FactoryImpl implements Factory, Serializable {
 	 * The query sub-factory.
 	 */
 	@Override
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	public QueryFactory Query() {
 		if (query == null) {
 			query = new QueryFactory(this);
@@ -1096,21 +1097,25 @@ public class FactoryImpl implements Factory, Serializable {
 	}
 
 	@Override
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	public CtQuery createQuery() {
 		return Query().createQuery();
 	}
 
 	@Override
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	public CtQuery createQuery(Object input) {
 		return Query().createQuery(input);
 	}
 
 	@Override
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	public CtQuery createQuery(Object[] input) {
 		return Query().createQuery(input);
 	}
 
 	@Override
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	public CtQuery createQuery(Iterable<?> input) {
 		return Query().createQuery(input);
 	}

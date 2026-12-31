@@ -22,22 +22,31 @@ import spoon.reflect.visitor.Filter;
  * The main methods are documented in CtQuery
  * <p>
  * You might want to use {@link Filter} with {@link CtElement#getElements(Filter)} instead.
+ *
+ * @deprecated use the streams returned by {@link spoon.reflect.declaration.CtElement#descendants()} and {@link spoon.reflect.declaration.CtElement#ancestors()} instead
  */
+@Deprecated(since = "11.6.0", forRemoval = true)
 public interface CtQueryable {
 
 	/**
 	 * @see CtQuery#filterChildren(Filter)
+	 * @deprecated use streams instead, see {@link CtQueryable}
 	 */
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	<R extends CtElement> CtQuery filterChildren(Filter<R> filter);
 
 	/**
 	 * @see CtQuery#map(CtFunction)
+	 * @deprecated use streams instead, see {@link CtQueryable}
 	 */
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	<I, R> CtQuery map(CtFunction<I, R> function);
 
 	/**
 	 * @see CtQuery#map(CtConsumableFunction)
+	 * @deprecated use streams instead, see {@link CtQueryable}
 	 */
+	@Deprecated(since = "11.6.0", forRemoval = true)
 	<I> CtQuery map(CtConsumableFunction<I> queryStep);
 
 }

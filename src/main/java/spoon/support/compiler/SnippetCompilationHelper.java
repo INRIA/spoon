@@ -28,7 +28,6 @@ import spoon.reflect.declaration.ModifierKind;
 import spoon.reflect.factory.Factory;
 import spoon.reflect.path.CtPath;
 import spoon.reflect.reference.CtTypeReference;
-import spoon.reflect.visitor.filter.TypeFilter;
 import spoon.support.compiler.jdt.JDTSnippetCompiler;
 import spoon.support.compiler.jdt.PositionBuilder;
 import spoon.support.reflect.declaration.CtElementImpl;
@@ -59,8 +58,7 @@ public class SnippetCompilationHelper {
 	public static void compileAndReplaceSnippetsIn(CtType<?> initialClass) {
 		Map<CtPath, CtElement> elements2before = new HashMap<>();
 		Map<CtPath, CtElement> elements2after = new HashMap<>();
-		for (Object o : initialClass.filterChildren(new TypeFilter<>(CtCodeSnippet.class)).list()) {
-			CtElement el = (CtElement) o;
+		for (CtElement el : initialClass.descendants().filter(CtCodeSnippet.class::isInstance).toList()) {
 			if (el instanceof CtCodeSnippetStatement && containsOnlyWhiteSpace(el)) {
 				replaceComments((CtStatement) el);
 				continue;
@@ -150,7 +148,7 @@ public class SnippetCompilationHelper {
 
 	private static void addDummyStatements(CtType<?> clonedInitialClass) {
 		Factory factory = clonedInitialClass.getFactory();
-		List<CtComment> list = clonedInitialClass.filterChildren(new TypeFilter<>(CtComment.class)).list();
+		List<CtComment> list = clonedInitialClass.descendants(CtComment.class).toList();
 		for (CtComment comment : list) {
 			CtConstructorCall call = factory.createConstructorCall(factory.createCtTypeReference(Object.class));
 			comment.insertBefore(call);
@@ -159,8 +157,7 @@ public class SnippetCompilationHelper {
 	}
 
 	private static void removeIllegalDummyStatements(CtType<?> clonedInitialClass) {
-		for (Object o : clonedInitialClass.filterChildren(new TypeFilter<>(CtReturn.class)).list()) {
-			CtStatement returnStmt = (CtStatement) o;
+		for (CtStatement returnStmt : clonedInitialClass.descendants(CtReturn.class).toList()) {
 			CtBlock block = (CtBlock) returnStmt.getParent();
 			for (int i = block.getStatements().size() - 1; i > 0; i--) {
 				CtStatement currentStatement = block.getStatement(i);
