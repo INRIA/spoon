@@ -52,6 +52,15 @@ public class CloneHelper {
 		return others;
 	}
 
+	/**
+	 * Clones a list of elements, preserving their order.
+	 *
+	 * @param elements the elements to clone; may be {@code null} or empty
+	 * @param <T> the type of the elements to clone
+	 * @return a new list with the clones, an empty list if {@code elements}
+	 *         is {@code null} or empty, or {@code elements} itself if it is
+	 *         an {@link EmptyClearableList}
+	 */
 	public <T extends CtElement> List<T> clone(List<T> elements) {
 		if (elements instanceof EmptyClearableList) {
 			return elements;
