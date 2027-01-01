@@ -225,6 +225,30 @@ public class CloneTest {
 	}
 
 	@Test
+	public void testCopyMethodWithoutParentType() {
+		// contract: copying a method that has no parent type does not throw,
+		// the clone is renamed with the "Copy" suffix and is not added anywhere
+		Launcher l = new Launcher();
+		l.getEnvironment().setNoClasspath(true);
+		l.addInputResource("./src/test/resources/noclasspath/A2.java");
+		l.buildModel();
+		CtClass<Object> klass = l.getFactory().Class().get("A2");
+		CtMethod<?> method = klass.getMethodsByName("c").get(0);
+		klass.removeMethod(method);
+		method.setParent(null);
+		assertNull(method.getParent(CtType.class));
+
+		CtMethod<?> methodClone = method.copyMethod();
+
+		assertEquals("cCopy", methodClone.getSimpleName());
+		assertNull(methodClone.getParent(CtType.class));
+		assertTrue(klass.getMethodsByName("cCopy").isEmpty());
+		// the recursive self-reference is renamed to the clone name
+		CtExecutableReference reference = methodClone.getElements(new TypeFilter<>(CtExecutableReference.class)).get(0);
+		assertEquals("cCopy", reference.getSimpleName());
+	}
+
+	@Test
 	public void testCopyType() {
 		// contract: the copied type is well formed, it never points to the initial type
 		Factory factory = ModelUtils.build(new File("./src/main/java/spoon/reflect/visitor/DefaultJavaPrettyPrinter.java"));
