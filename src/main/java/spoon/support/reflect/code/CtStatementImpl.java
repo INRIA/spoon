@@ -11,6 +11,7 @@ import spoon.SpoonException;
 import spoon.reflect.annotations.MetamodelPropertyField;
 import spoon.reflect.code.CtBlock;
 import spoon.reflect.code.CtCase;
+import spoon.reflect.code.CtComment;
 import spoon.reflect.code.CtIf;
 import spoon.reflect.code.CtInvocation;
 import spoon.reflect.code.CtLoop;
@@ -41,6 +42,9 @@ public abstract class CtStatementImpl extends CtCodeElementImpl implements CtSta
 
 	public static void insertAfter(CtStatement target, CtStatementList statements)
 	throws ParentNotInitializedException {
+		if (insertRelativeToAttachedComment(target, statements, InsertType.AFTER)) {
+			return;
+		}
 		CtElement e = target.getParent();
 		if (e instanceof CtExecutable) {
 			throw new RuntimeException("cannot insert in this context (use insertEnd?)");
@@ -60,6 +64,9 @@ public abstract class CtStatementImpl extends CtCodeElementImpl implements CtSta
 	/** inserts all statements of `statementsToBeInserted` just before `target` */
 	public static void insertBefore(CtStatement target, CtStatementList statementsToBeInserted)
 	throws ParentNotInitializedException {
+		if (insertRelativeToAttachedComment(target, statementsToBeInserted, InsertType.BEFORE)) {
+			return;
+		}
 		CtElement targetParent = target.getParent();
 		if (targetParent instanceof CtExecutable) {
 			throw new SpoonException("cannot insert in this context (use insertEnd?)");
@@ -70,6 +77,129 @@ public abstract class CtStatementImpl extends CtCodeElementImpl implements CtSta
 			}
 		}
 		new InsertVisitor(target, statementsToBeInserted, InsertType.BEFORE).scan(targetParent);
+	}
+
+	/**
+	 * Handles insertion relative to a comment that is attached to another element, that is, a
+	 * comment contained in {@code target.getParent().getComments()} instead of being a statement
+	 * of a block. Such a comment has no position in a statement list, so the {@link InsertVisitor}
+	 * cannot place anything relative to it: it would silently do nothing or throw, depending on
+	 * the type of the element the comment is attached to.
+	 *
+	 * <p>Inserted comments become comments of the same element, just before or after the target
+	 * comment. Inserted statements are placed just before the element the comment is attached to,
+	 * and the comments that must stay before them (the target comment itself when inserting after
+	 * it, and any comment preceding it) are moved to the first inserted statement, so that the
+	 * printed order of comments and statements is preserved.
+	 *
+	 * @return {@code true} if {@code target} is an attached comment and the insertion was done,
+	 * {@code false} if the regular insertion should be used
+	 */
+	private static boolean insertRelativeToAttachedComment(CtStatement target, CtStatementList statementsToBeInserted, InsertType insertType) {
+		if (!(target instanceof CtComment)) {
+			return false;
+		}
+		CtElement parent = target.getParent();
+		if (parent == null) {
+			return false;
+		}
+		List<CtComment> parentComments = parent.getComments();
+		int targetIndex = indexOfReference(parentComments, target);
+		if (targetIndex < 0) {
+			// the comment is a statement of a block (or similar), the regular insertion applies
+			return false;
+		}
+		List<CtStatement> toInsert = new ArrayList<>(statementsToBeInserted.getStatements());
+		if (toInsert.isEmpty()) {
+			return true;
+		}
+		boolean onlyComments = toInsert.stream().allMatch(statement -> statement instanceof CtComment);
+		if (!onlyComments && !(parent instanceof CtStatement)) {
+			throw new SpoonException("cannot insert a statement before or after a comment that is not attached to a statement");
+		}
+		if (!onlyComments && parent instanceof CtComment) {
+			throw new SpoonException("cannot insert a statement before or after a comment that is attached to another comment");
+		}
+		//remove statements from the `statementsToBeInserted` before they are added to spoon model
+		//note: one element MUST NOT be part of two models.
+		statementsToBeInserted.setStatements(null);
+		if (onlyComments) {
+			List<CtComment> newComments = new ArrayList<>(parentComments);
+			int insertionIndex = insertType == InsertType.BEFORE ? targetIndex : targetIndex + 1;
+			for (CtStatement statement : toInsert) {
+				newComments.add(insertionIndex++, (CtComment) statement);
+			}
+			setComments(parent, newComments);
+			return true;
+		}
+		int firstKeptComment = insertType == InsertType.BEFORE ? targetIndex : targetIndex + 1;
+		List<CtComment> movedComments = new ArrayList<>(parentComments.subList(0, firstKeptComment));
+		List<CtComment> remainingComments = new ArrayList<>(parentComments.subList(firstKeptComment, parentComments.size()));
+		List<CtStatement> statements = new ArrayList<>();
+		List<List<CtComment>> commentsBeforeStatement = new ArrayList<>();
+		List<CtComment> pendingComments = new ArrayList<>();
+		for (CtStatement statement : toInsert) {
+			if (statement instanceof CtComment) {
+				pendingComments.add((CtComment) statement);
+			} else {
+				statements.add(statement);
+				commentsBeforeStatement.add(pendingComments);
+				pendingComments = new ArrayList<>();
+			}
+		}
+		List<CtComment> trailingComments = pendingComments;
+		CtStatementList statementList = target.getFactory().Core().createStatementList();
+		for (CtStatement statement : statements) {
+			statementList.addStatement(statement);
+		}
+		// insert the statements first, so that a failure here leaves the comments untouched
+		insertBefore((CtStatement) parent, statementList);
+		List<CtComment> newParentComments = new ArrayList<>(trailingComments);
+		newParentComments.addAll(remainingComments);
+		setComments(parent, newParentComments);
+		for (int i = 0; i < statements.size(); i++) {
+			List<CtComment> newComments = new ArrayList<>();
+			if (i == 0) {
+				newComments.addAll(movedComments);
+			}
+			newComments.addAll(commentsBeforeStatement.get(i));
+			newComments.addAll(statements.get(i).getComments());
+			setComments(statements.get(i), newComments);
+		}
+		return true;
+	}
+
+	private static int indexOfReference(List<? extends CtElement> elements, CtElement target) {
+		for (int i = 0; i < elements.size(); i++) {
+			if (elements.get(i) == target) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	private static void setComments(CtElement element, List<CtComment> comments) {
+		List<CtComment> currentComments = element.getComments();
+		if (currentComments.size() == comments.size()) {
+			boolean unchanged = true;
+			for (int i = 0; i < comments.size(); i++) {
+				if (currentComments.get(i) != comments.get(i)) {
+					unchanged = false;
+					break;
+				}
+			}
+			if (unchanged) {
+				return;
+			}
+		}
+		if (comments.isEmpty()) {
+			// setComments with an empty list does not notify the model change listener
+			for (CtComment comment : new ArrayList<>(currentComments)) {
+				element.removeComment(comment);
+			}
+		} else {
+			element.setComments(comments);
+		}
 	}
 
 	private static class InsertVisitor extends CtInheritanceScanner {

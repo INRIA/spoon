@@ -111,6 +111,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static spoon.testing.assertions.SpoonAssertions.assertThat;
@@ -1391,5 +1392,100 @@ public class CommentTest {
 		assertThat(ctClass).asString().contains("/* hello3 */");
 		assertThat(ctClass).asString().contains("/* hello4 */");
 		assertThat(ctClass).asString().contains("/* hello5 */");
+	}
+
+	@Test
+	@GitHubIssue(issueNumber = 4875, fixed = true)
+	public void testInsertBeforeAndAfterCommentAttachedToStatement() {
+		// contract: insertBefore/insertAfter on a comment attached to a statement insert the new
+		// comment just before/after it, instead of silently doing nothing or throwing
+		Launcher launcher = new Launcher();
+		launcher.addInputResource(new VirtualFile("""
+				public class Foo {
+					public static int foo(int[] a) {
+						// 1
+						int x = 0;
+						// 2
+						int y = 1;
+						// 3
+						if (x > y) {
+							return x - y;
+						}
+						return y - x;
+					}
+				}
+				"""));
+		CtModel model = launcher.buildModel();
+		List<CtComment> comments = model.getElements(new TypeFilter<>(CtComment.class));
+		CtMethod<?> method = model.getElements(new TypeFilter<>(CtMethod.class)).get(0);
+
+		comments.get(0).insertBefore(method.getFactory().createComment("a", CtComment.CommentType.INLINE));
+		comments.get(0).insertAfter(method.getFactory().createComment("b", CtComment.CommentType.INLINE));
+		((CtStatement) comments.get(1).getParent()).insertBefore(method.getFactory().createComment("c", CtComment.CommentType.INLINE));
+		((CtStatement) comments.get(1).getParent()).insertAfter(method.getFactory().createComment("d", CtComment.CommentType.INLINE));
+		comments.get(2).insertBefore(method.getFactory().createComment("e", CtComment.CommentType.INLINE));
+		comments.get(2).insertAfter(method.getFactory().createComment("f", CtComment.CommentType.INLINE));
+
+		String printed = launcher.createPrettyPrinter().printElement(method);
+		assertThat(printed).containsSubsequence(
+				"// a", "// 1", "// b", "int x = 0",
+				"// c", "// 2", "int y = 1",
+				"// d", "// e", "// 3", "// f", "if (x > y)");
+	}
+
+	@Test
+	@GitHubIssue(issueNumber = 4875, fixed = true)
+	public void testInsertStatementBeforeAndAfterCommentAttachedToStatement() {
+		// contract: a statement inserted before/after a comment attached to a statement is placed
+		// at that position, keeping the surrounding comments in their original order
+		Launcher launcher = new Launcher();
+		launcher.addInputResource(new VirtualFile("""
+				class Foo {
+					void foo() {
+						// 0
+						// 1
+						// 2
+						int x = 0;
+					}
+				}
+				"""));
+		CtModel model = launcher.buildModel();
+		CtMethod<?> method = model.getElements(new TypeFilter<>(CtMethod.class)).get(0);
+		List<CtComment> comments = method.getElements(new TypeFilter<>(CtComment.class));
+
+		comments.get(0).insertAfter(method.getFactory().Code().createCodeSnippetStatement("int a = 1"));
+		String printed = launcher.createPrettyPrinter().printElement(method);
+		assertThat(printed).containsSubsequence("// 0", "int a = 1", "// 1", "// 2", "int x = 0");
+
+		comments.get(2).insertBefore(method.getFactory().Code().createCodeSnippetStatement("int b = 2"));
+		printed = launcher.createPrettyPrinter().printElement(method);
+		assertThat(printed).containsSubsequence("// 0", "int a = 1", "// 1", "int b = 2", "// 2", "int x = 0");
+	}
+
+	@Test
+	@GitHubIssue(issueNumber = 4875, fixed = true)
+	public void testInsertBeforeAndAfterCommentAttachedToMethod() {
+		// contract: comments can be inserted before/after a comment attached to a method, but a
+		// statement cannot, as there is no statement list to insert it into
+		Launcher launcher = new Launcher();
+		launcher.addInputResource(new VirtualFile("""
+				class Foo {
+					// hello
+					void foo() {
+						int x = 0;
+					}
+				}
+				"""));
+		CtModel model = launcher.buildModel();
+		CtMethod<?> method = model.getElements(new TypeFilter<>(CtMethod.class)).get(0);
+		CtComment comment = model.getElements(new TypeFilter<>(CtComment.class)).get(0);
+
+		comment.insertBefore(method.getFactory().createComment("before", CtComment.CommentType.INLINE));
+		comment.insertAfter(method.getFactory().createComment("after", CtComment.CommentType.INLINE));
+		String printed = launcher.createPrettyPrinter().printElement(method);
+		assertThat(printed).containsSubsequence("// before", "// hello", "// after", "void foo()");
+
+		assertThrows(SpoonException.class,
+				() -> comment.insertAfter(method.getFactory().Code().createCodeSnippetStatement("int a = 1")));
 	}
 }
