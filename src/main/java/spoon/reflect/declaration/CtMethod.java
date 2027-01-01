@@ -55,6 +55,7 @@ public interface CtMethod<T> extends CtExecutable<T>, CtFormalTypeDeclarer, CtSh
 	/**
 	 * Copy the method, where copy means cloning + porting all the references of the old method to the new method (important for recursive methods).
 	 * The copied method is added to the type, with a suffix "Copy".
+	 * If this method has no parent type, the copied method is not added anywhere.
 	 *
 	 * A new unique method name is given for each copy, and this method can be called several times.
 	 *

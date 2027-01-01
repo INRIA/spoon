@@ -125,23 +125,34 @@ public final class Refactoring {
 		CtMethod<?> clone = method.clone();
 		StringBuilder tentativeTypeName = new StringBuilder(method.getSimpleName() + "Copy");
 		CtType parent = method.getParent(CtType.class);
-		while (!parent.getMethodsByName(tentativeTypeName.toString()).isEmpty()) {
-			tentativeTypeName.append("X");
+		if (parent != null) {
+			while (!parent.getMethodsByName(tentativeTypeName.toString()).isEmpty()) {
+				tentativeTypeName.append("X");
+			}
 		}
 		final String cloneMethodName = tentativeTypeName.toString();
 		clone.setSimpleName(cloneMethodName);
-		parent.addMethod(clone);
+		if (parent != null) {
+			parent.addMethod(clone);
+		}
 		new CtScanner() {
 			@Override
 			public <T> void visitCtExecutableReference(CtExecutableReference<T> reference) {
 				CtExecutable<T> declaration = reference.getDeclaration();
 				if (declaration == null) {
+					// a recursive reference to a method without parent type cannot
+					// resolve to its declaration, rename it based on the name
+					if (parent == null && reference.getSimpleName().equals(method.getSimpleName())) {
+						reference.setSimpleName(cloneMethodName);
+					}
 					return;
 				}
 				if (declaration == method) {
 					reference.setSimpleName(cloneMethodName);
 				}
-				if (reference.getDeclaration() != clone) {
+				// if the method has no parent type, the clone is not added to any type,
+				// so the renamed reference cannot resolve to the clone
+				if (parent != null && reference.getDeclaration() != clone) {
 					throw new SpoonException("post condition broken " + reference);
 				}
 				super.visitCtExecutableReference(reference);
